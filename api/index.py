@@ -35,54 +35,60 @@ def get_db_connection():
     return conn
 
 def get_neon_connection():
-    global _db_conn
+    """
+    Buat koneksi fresh ke Neon DB dengan timeout 5 detik.
+    Untuk Vercel serverless, koneksi selalu fresh per-request untuk mencegah socket hang.
+    """
     if not NEON_URL:
         raise HTTPException(status_code=500, detail="DATABASE_URL belum disetel di Vercel")
-    
-    if _db_conn is None or _db_conn.closed != 0:
-        _db_conn = psycopg2.connect(NEON_URL)
-    return _db_conn
+    return psycopg2.connect(NEON_URL, connect_timeout=5)
 
 def ensure_sirah_table():
     global _sirah_table_ready
     if _sirah_table_ready:
         return
     conn = get_neon_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS sirah_edits (
-            date_iso TEXT PRIMARY KEY,
-            kategori TEXT DEFAULT 'Sirah Nabawiyah',
-            judul TEXT,
-            konten_html TEXT,
-            sumber TEXT,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    cur.execute("ALTER TABLE sirah_edits ADD COLUMN IF NOT EXISTS kategori TEXT DEFAULT 'Sirah Nabawiyah'")
-    conn.commit()
-    cur.close()
-    _sirah_table_ready = True
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS sirah_edits (
+                date_iso TEXT PRIMARY KEY,
+                kategori TEXT DEFAULT 'Sirah Nabawiyah',
+                judul TEXT,
+                konten_html TEXT,
+                sumber TEXT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cur.execute("ALTER TABLE sirah_edits ADD COLUMN IF NOT EXISTS kategori TEXT DEFAULT 'Sirah Nabawiyah'")
+        conn.commit()
+        cur.close()
+        _sirah_table_ready = True
+    finally:
+        conn.close()
 
 def ensure_cache_table():
     global _cache_table_ready
     if _cache_table_ready:
         return
     conn = get_neon_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS sirah_ai_cache (
-            hijri_key TEXT PRIMARY KEY,
-            judul TEXT,
-            konten_html TEXT,
-            sumber TEXT,
-            url_sumber TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    conn.commit()
-    cur.close()
-    _cache_table_ready = True
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS sirah_ai_cache (
+                hijri_key TEXT PRIMARY KEY,
+                judul TEXT,
+                konten_html TEXT,
+                sumber TEXT,
+                url_sumber TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+        cur.close()
+        _cache_table_ready = True
+    finally:
+        conn.close()
 
 # ============================================================
 # ENDPOINT TANGGAL (Dengan Cache-Control 1 Tahun)
@@ -114,7 +120,12 @@ class SirahEdit(BaseModel):
 @app.post("/api/sirah-simpan")
 def simpan_sirah(data: SirahEdit):
     """Simpan atau update konten sirah untuk satu tanggal ke Neon PostgreSQL."""
-    ensure_sirah_table()
+    try:
+        ensure_sirah_table()
+    except Exception as e:
+        print("ensure_sirah_table error:", e)
+
+    conn = None
     try:
         conn = get_neon_connection()
         cur = conn.cursor()
@@ -132,38 +143,62 @@ def simpan_sirah(data: SirahEdit):
         cur.close()
         return {"success": True, "date_iso": data.date_iso}
     except Exception as e:
+        print(f"[sirah-simpan POST] DB error: {e}")
         raise HTTPException(status_code=500, detail=f"Gagal menyimpan ke database: {str(e)}")
+    finally:
+        if conn:
+            conn.close()
 
 @app.get("/api/sirah-simpan")
 def load_sirah_tersimpan(date: str):
-    """Muat konten sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
-    ensure_sirah_table()
+    """
+    Muat konten sirah tersimpan dari Neon PostgreSQL.
+    """
+    try:
+        ensure_sirah_table()
+    except Exception as e:
+        print("ensure_sirah_table error:", e)
+
+    conn = None
     try:
         conn = get_neon_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date,))
+        cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
         row = cur.fetchone()
         cur.close()
         if not row:
-            # Kembalikan 200 dengan exists:false agar browser tidak log error 404
             return {"exists": False}
         return {"exists": True, **dict(row)}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gagal memuat dari database: {str(e)}")
+        print(f"[sirah-simpan GET] DB error: {e}")
+        return {"exists": False}
+    finally:
+        if conn:
+            conn.close()
 
 @app.delete("/api/sirah-simpan")
 def hapus_sirah_tersimpan(date: str):
     """Hapus editan sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
-    ensure_sirah_table()
+    try:
+        ensure_sirah_table()
+    except Exception as e:
+        print("ensure_sirah_table error:", e)
+
+    conn = None
     try:
         conn = get_neon_connection()
         cur = conn.cursor()
-        cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date,))
+        cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
         conn.commit()
         cur.close()
         return {"success": True}
     except Exception as e:
+        print(f"[sirah-simpan DELETE] DB error: {e}")
         raise HTTPException(status_code=500, detail=f"Gagal menghapus data: {str(e)}")
+    finally:
+        if conn:
+            conn.close()
+
 
 # =============================================
 # ENDPOINT AI SIRAH (GEMINI DENGAN CACHE NEON)
