@@ -221,9 +221,10 @@ Memuat konten Sirah yang telah disimpan pengguna untuk tanggal tertentu.
 |---|---|---|
 | `date` | `query` | `2025-07-24` |
 
-**Response `200 OK`:**
+**Response `200 OK` (konten ada):**
 ```json
 {
+  "exists": true,
   "date_iso": "2025-07-24",
   "kategori": "Sirah Nabawiyah",
   "judul": "Peristiwa Penting di Muharram",
@@ -233,7 +234,11 @@ Memuat konten Sirah yang telah disimpan pengguna untuk tanggal tertentu.
 }
 ```
 
-**Response `404`:** Belum ada konten tersimpan untuk tanggal ini.
+**Response `200 OK` (konten belum ada):**
+```json
+{ "exists": false }
+```
+
 
 ---
 
@@ -291,7 +296,7 @@ Menghasilkan ringkasan Sirah Nabawiyah via AI Gemini dengan sistem cache berlapi
   "sumber": "Sirah Ibnu Hisyam",
   "url_sumber": "https://...",
   "_cached": true,
-  "_model_used": "gemini-3.5-flash"
+  "_model_used": "gemini-2.5-flash"
 }
 ```
 
@@ -524,10 +529,10 @@ Sistem menggunakan fallback chain otomatis jika satu model kena rate-limit (`429
 
 ```python
 MODEL_FALLBACK_LIST = [
-    "gemini-3.5-flash-lite",   # Prioritas 1: Paling cepat & murah
-    "gemini-3.5-flash",        # Prioritas 2: Seimbang
-    "gemini-3.5-flash-lite",   # Prioritas 3: Retry lite
-    "gemini-3.6-flash",        # Prioritas 4: Model terbaru
+    "gemini-2.5-flash",        # Prioritas 1: Paling cepat & efisien
+    "gemini-2.0-flash",        # Prioritas 2: Seimbang & stabil
+    "gemini-1.5-flash",        # Prioritas 3: Fallback 1.5 Flash
+    "gemini-1.5-pro",          # Prioritas 4: Fallback 1.5 Pro
 ]
 ```
 
