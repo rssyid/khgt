@@ -7,9 +7,6 @@ let currentDate = new Date();
 const namaBulanMasehi = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
-// Flag untuk mencegah double-call loadDateData saat datePicker.value diset secara programatik
-let isProgrammaticChange = false;
-
 // ============================================================
 // UTILITAS UMUM
 // ============================================================
@@ -78,10 +75,8 @@ function fadeTransition(elementId, updateCallback) {
 
 async function loadDateData(dateObj) {
     const dateIso = formatDateISO(dateObj);
-    isProgrammaticChange = true;
-    document.getElementById('datePicker').value = dateIso;
-    isProgrammaticChange = false;
-
+    // Catatan: datePicker.value di-set oleh masing-masing handler (bukan di sini)
+    // untuk menghindari trigger change event yang menyebabkan double-call.
 
     try {
         // Fetch data tanggal dari SQLite
@@ -170,23 +165,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('prevBtn').addEventListener('click', () => {
         currentDate.setDate(currentDate.getDate() - 1);
+        document.getElementById('datePicker').value = formatDateISO(currentDate);
         loadDateData(currentDate);
     });
 
     document.getElementById('nextBtn').addEventListener('click', () => {
         currentDate.setDate(currentDate.getDate() + 1);
+        document.getElementById('datePicker').value = formatDateISO(currentDate);
         loadDateData(currentDate);
     });
 
     document.getElementById('datePicker').addEventListener('change', (e) => {
-        // Abaikan jika value diset oleh kode (bukan oleh user)
-        if (isProgrammaticChange) return;
         if (e.target.value) {
             currentDate = new Date(e.target.value);
+            // Picker value sudah terupdate oleh browser, langsung load data
             loadDateData(currentDate);
         }
     });
-
 
     // ============================================================
     // FITUR AI GENERATE SIRAH
@@ -530,6 +525,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // LOAD DATA PERTAMA KALI
     // ============================================================
 
+    // Set picker ke tanggal hari ini, kemudian muat data
+    document.getElementById('datePicker').value = formatDateISO(currentDate);
     loadDateData(currentDate);
 
 }); // akhir DOMContentLoaded
