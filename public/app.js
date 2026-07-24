@@ -75,40 +75,34 @@ function fadeTransition(elementId, updateCallback) {
 
 async function loadDateData(dateObj) {
     const dateIso = formatDateISO(dateObj);
-    // Catatan: datePicker.value di-set oleh masing-masing handler (bukan di sini)
-    // untuk menghindari trigger change event yang menyebabkan double-call.
+    console.log('[DEBUG] loadDateData DIPANGGIL untuk:', dateIso);
 
     try {
-        // Fetch data tanggal dari SQLite
         const response = await fetch(`/api/date/${dateIso}`);
+        console.log('[DEBUG] /api/date status:', response.status);
         if (!response.ok) throw new Error("Data tidak tersedia");
         const data = await response.json();
+        console.log('[DEBUG] data diterima:', data.weekday_name_id, data.hijri_day, data.hijri_month);
 
-        // Fetch data teks sirah tersimpan dari Neon DB
-        // API selalu return 200: { exists: false } jika belum ada → tidak ada error di console
         let savedData = null;
         try {
             const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`);
             const saveJson = await saveRes.json();
-            if (saveJson.exists) {
-                savedData = saveJson;
-            }
+            console.log('[DEBUG] sirah-simpan exists:', saveJson.exists);
+            if (saveJson.exists) savedData = saveJson;
         } catch (e) {
-            // Hanya log jika benar-benar error jaringan, bukan "tidak ada data"
+            console.log('[DEBUG] sirah-simpan error (diabaikan):', e.message);
         }
 
-        // Update DOM langsung (tanpa fadeTransition/setTimeout agar tidak ada race condition)
-        // 1. Update Hari & Tanggal
+        console.log('[DEBUG] mulai update DOM...');
         document.getElementById('uiHari').innerText = data.weekday_name_id;
         document.getElementById('uiTglHijri').innerText = data.hijri_day;
         document.getElementById('uiBulanHijri').innerText = data.hijri_month;
         document.getElementById('uiTahunHijri').innerText = data.hijri_year + " H";
-
         document.getElementById('uiTglMasehi').innerText = data.gregorian_day;
         document.getElementById('uiBulanMasehi').innerText = namaBulanMasehi[data.gregorian_month - 1];
         document.getElementById('uiTahunMasehi').innerText = data.gregorian_year + " M";
 
-        // 2. Update Event Badge
         const eventWrapper = document.getElementById('uiEventWrapper');
         const eventNameElem = document.getElementById('uiEventName');
         if (data.event_name && data.event_name.trim() !== "") {
@@ -119,7 +113,6 @@ async function loadDateData(dateObj) {
             eventNameElem.innerText = "";
         }
 
-        // 3. Update Isi Kartu Sirah
         if (savedData) {
             document.getElementById('uiSirahKategori').innerText = savedData.kategori || "Sirah Nabawiyah";
             document.getElementById('uiSirahJudul').innerText = savedData.judul;
@@ -132,10 +125,10 @@ async function loadDateData(dateObj) {
             document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
             document.getElementById('cekSumberBtn').classList.add('hidden');
         }
+        console.log('[DEBUG] DOM update SELESAI ✅');
 
     } catch (error) {
-        console.warn("Data tanggal tidak ditemukan di database:", dateIso);
-        // Reset ke default jika tanggal tidak ada
+        console.error('[DEBUG] loadDateData ERROR (catch block):', error.message, error.stack);
         document.getElementById('uiHari').innerText = "-";
         document.getElementById('uiTglHijri').innerText = "-";
         document.getElementById('uiBulanHijri').innerText = "-";
@@ -144,7 +137,6 @@ async function loadDateData(dateObj) {
         document.getElementById('uiBulanMasehi').innerText = "-";
         document.getElementById('uiTahunMasehi').innerText = "-";
         document.getElementById('uiEventWrapper').classList.add('hidden');
-
         document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
         document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
         document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
