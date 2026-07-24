@@ -58,10 +58,10 @@ def get_neon_connection():
 
     _db_conn = psycopg2.connect(
         NEON_URL,
-        connect_timeout=5,      # ← gagal dalam 5 detik jika cold start
-        options="-c statement_timeout=8000",  # ← query max 8 detik
+        connect_timeout=5      # ← gagal dalam 5 detik jika cold start
     )
     return _db_conn
+
 
 def ensure_sirah_table():
     global _sirah_table_ready
