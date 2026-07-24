@@ -451,9 +451,19 @@
             }, 150);
         }
 
+        function parseISODate(dateStr) {
+            if (!dateStr) return new Date();
+            const parts = dateStr.split('-');
+            return new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+        }
+
         async function loadDateData(dateObj) {
             const dateIso = formatDateISO(dateObj);
             document.getElementById('datePicker').value = dateIso;
+
+            // Pastikan skeleton sembunyi dan kartu sirah tampil
+            document.getElementById('sirahSkeleton').classList.add('hidden');
+            document.getElementById('sirahCardContent').classList.remove('hidden');
 
             try {
                 // Fetch data tanggal dari SQLite (Cepat ~50ms)
@@ -461,7 +471,7 @@
                 if (!response.ok) throw new Error("Data tidak tersedia");
                 const data = await response.json();
                 
-                // Langsung tampilkan tanggal (TIDAK menunggu sirah-simpan agar UI tidak -)
+                // Langsung tampilkan tanggal
                 document.getElementById('uiHari').innerText = data.weekday_name_id;
                 document.getElementById('uiTglHijri').innerText = data.hijri_day;
                 document.getElementById('uiBulanHijri').innerText = data.hijri_month;
@@ -485,14 +495,17 @@
                 try {
                     const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`);
                     const saveJson = await saveRes.json();
-                    if (saveJson.exists) {
+                    if (saveJson && saveJson.exists) {
                         document.getElementById('uiSirahKategori').innerText = saveJson.kategori || "Sirah Nabawiyah";
-                        document.getElementById('uiSirahJudul').innerText = saveJson.judul;
-                        document.getElementById('uiSirahKonten').innerHTML = saveJson.konten_html;
-                        document.getElementById('uiSirahSumber').innerText = saveJson.sumber;
+                        document.getElementById('uiSirahJudul').innerText = saveJson.judul || "Judul Peristiwa";
+                        document.getElementById('uiSirahKonten').innerHTML = saveJson.konten_html || "";
+                        document.getElementById('uiSirahSumber').innerText = saveJson.sumber || "";
+                        document.getElementById('cekSumberBtn').classList.add('hidden');
                         return;
                     }
-                } catch (e) {}
+                } catch (e) {
+                    console.warn("Error fetching saved sirah:", e);
+                }
 
                 // Default jika tidak ada editan tersimpan
                 document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
@@ -533,10 +546,11 @@
 
         document.getElementById('datePicker').addEventListener('change', (e) => {
             if (e.target.value) {
-                currentDate = new Date(e.target.value + 'T00:00:00');
+                currentDate = parseISODate(e.target.value);
                 loadDateData(currentDate);
             }
         });
+
 
 
         // Variabel global untuk menyimpan URL sumber terakhir
