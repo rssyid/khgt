@@ -7,7 +7,8 @@ let currentDate = new Date();
 const namaBulanMasehi = ["Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
 
-// Fungsi & variabel yang tidak bergantung pada DOM bisa dideklarasi di luar
+// Flag untuk mencegah double-call loadDateData saat datePicker.value diset secara programatik
+let isProgrammaticChange = false;
 
 // ============================================================
 // UTILITAS UMUM
@@ -77,7 +78,10 @@ function fadeTransition(elementId, updateCallback) {
 
 async function loadDateData(dateObj) {
     const dateIso = formatDateISO(dateObj);
+    isProgrammaticChange = true;
     document.getElementById('datePicker').value = dateIso;
+    isProgrammaticChange = false;
+
 
     try {
         // Fetch data tanggal dari SQLite
@@ -179,11 +183,14 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('datePicker').addEventListener('change', (e) => {
+        // Abaikan jika value diset oleh kode (bukan oleh user)
+        if (isProgrammaticChange) return;
         if (e.target.value) {
             currentDate = new Date(e.target.value);
             loadDateData(currentDate);
         }
     });
+
 
     // ============================================================
     // FITUR AI GENERATE SIRAH
