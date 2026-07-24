@@ -102,63 +102,59 @@ async function loadDateData(dateObj) {
             // Hanya log jika benar-benar error jaringan, bukan "tidak ada data"
         }
 
-        // Setelah data siap, jalankan animasi memudar secara serempak
-        fadeTransition('canvasDynamicContent', () => {
-            // 1. Update Hari & Tanggal
-            document.getElementById('uiHari').innerText = data.weekday_name_id;
-            document.getElementById('uiTglHijri').innerText = data.hijri_day;
-            document.getElementById('uiBulanHijri').innerText = data.hijri_month;
-            document.getElementById('uiTahunHijri').innerText = data.hijri_year + " H";
+        // Update DOM langsung (tanpa fadeTransition/setTimeout agar tidak ada race condition)
+        // 1. Update Hari & Tanggal
+        document.getElementById('uiHari').innerText = data.weekday_name_id;
+        document.getElementById('uiTglHijri').innerText = data.hijri_day;
+        document.getElementById('uiBulanHijri').innerText = data.hijri_month;
+        document.getElementById('uiTahunHijri').innerText = data.hijri_year + " H";
 
-            document.getElementById('uiTglMasehi').innerText = data.gregorian_day;
-            document.getElementById('uiBulanMasehi').innerText = namaBulanMasehi[data.gregorian_month - 1];
-            document.getElementById('uiTahunMasehi').innerText = data.gregorian_year + " M";
+        document.getElementById('uiTglMasehi').innerText = data.gregorian_day;
+        document.getElementById('uiBulanMasehi').innerText = namaBulanMasehi[data.gregorian_month - 1];
+        document.getElementById('uiTahunMasehi').innerText = data.gregorian_year + " M";
 
-            // 2. Update Event Badge
-            const eventWrapper = document.getElementById('uiEventWrapper');
-            const eventNameElem = document.getElementById('uiEventName');
-            if (data.event_name && data.event_name.trim() !== "") {
-                eventNameElem.innerText = data.event_name;
-                eventWrapper.classList.remove('hidden');
-            } else {
-                eventWrapper.classList.add('hidden');
-                eventNameElem.innerText = "";
-            }
+        // 2. Update Event Badge
+        const eventWrapper = document.getElementById('uiEventWrapper');
+        const eventNameElem = document.getElementById('uiEventName');
+        if (data.event_name && data.event_name.trim() !== "") {
+            eventNameElem.innerText = data.event_name;
+            eventWrapper.classList.remove('hidden');
+        } else {
+            eventWrapper.classList.add('hidden');
+            eventNameElem.innerText = "";
+        }
 
-            // 3. Update Isi Kartu Sirah
-            if (savedData) {
-                document.getElementById('uiSirahKategori').innerText = savedData.kategori || "Sirah Nabawiyah";
-                document.getElementById('uiSirahJudul').innerText = savedData.judul;
-                document.getElementById('uiSirahKonten').innerHTML = savedData.konten_html;
-                document.getElementById('uiSirahSumber').innerText = savedData.sumber;
-            } else {
-                document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
-                document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
-                document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
-                document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
-                document.getElementById('cekSumberBtn').classList.add('hidden');
-            }
-        });
-
-    } catch (error) {
-        console.warn("Data tanggal tidak ditemukan di database:", dateIso);
-        // Reset ke default jika tanggal tidak ada
-        fadeTransition('canvasDynamicContent', () => {
-            document.getElementById('uiHari').innerText = "-";
-            document.getElementById('uiTglHijri').innerText = "-";
-            document.getElementById('uiBulanHijri').innerText = "-";
-            document.getElementById('uiTahunHijri').innerText = "-";
-            document.getElementById('uiTglMasehi').innerText = "-";
-            document.getElementById('uiBulanMasehi').innerText = "-";
-            document.getElementById('uiTahunMasehi').innerText = "-";
-            document.getElementById('uiEventWrapper').classList.add('hidden');
-
+        // 3. Update Isi Kartu Sirah
+        if (savedData) {
+            document.getElementById('uiSirahKategori').innerText = savedData.kategori || "Sirah Nabawiyah";
+            document.getElementById('uiSirahJudul').innerText = savedData.judul;
+            document.getElementById('uiSirahKonten').innerHTML = savedData.konten_html;
+            document.getElementById('uiSirahSumber').innerText = savedData.sumber;
+        } else {
             document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
             document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
             document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
             document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
             document.getElementById('cekSumberBtn').classList.add('hidden');
-        });
+        }
+
+    } catch (error) {
+        console.warn("Data tanggal tidak ditemukan di database:", dateIso);
+        // Reset ke default jika tanggal tidak ada
+        document.getElementById('uiHari').innerText = "-";
+        document.getElementById('uiTglHijri').innerText = "-";
+        document.getElementById('uiBulanHijri').innerText = "-";
+        document.getElementById('uiTahunHijri').innerText = "-";
+        document.getElementById('uiTglMasehi').innerText = "-";
+        document.getElementById('uiBulanMasehi').innerText = "-";
+        document.getElementById('uiTahunMasehi').innerText = "-";
+        document.getElementById('uiEventWrapper').classList.add('hidden');
+
+        document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
+        document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
+        document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
+        document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
+        document.getElementById('cekSumberBtn').classList.add('hidden');
     }
 }
 
