@@ -54,7 +54,7 @@ Aplikasi ini dilengkapi dengan:
 | 🤖 AI Sirah Nabawiyah | Generate ringkasan peristiwa sejarah Islam via Google Gemini |
 | ⚡ AI Caching | Hasil AI disimpan di Neon DB; tanggal yang sama tidak memanggil Gemini dua kali |
 | 💾 Auto-Save | Debounced auto-save 2 detik ke Neon PostgreSQL setiap kali teks diubah |
-| ✏️ Fully Editable | Kategori, Judul, Konten, dan Sumber dapat diedit langsung di kanvas |
+| ✏️ Fixed Editing Bar | Bar format teks tetap di bawah layar saat area teks aktif — tombol besar berlabel (Tebal, Miring, Garis Bawah, A-, A+, Selesai) |
 | 📸 Copy Image | Salin kanvas sebagai PNG ke clipboard (Clipboard API) |
 | 💿 Save Image | Unduh kanvas sebagai file PNG (2× pixel ratio) |
 | 📲 Share WA | Web Share API (mobile) dengan fallback download di desktop |
