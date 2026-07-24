@@ -159,14 +159,13 @@ def simpan_sirah(data: SirahEdit):
 @app.get("/api/sirah-simpan")
 def load_sirah_tersimpan(date: str):
     """
-    Muat konten sirah tersimpan. 
-    Selalu return 200 — { exists: false } jika tidak ada / DB unreachable.
+    Muat konten sirah tersimpan dari Neon PostgreSQL.
     """
     try:
         ensure_sirah_table()
         conn = get_neon_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date,))
+        cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
         row = cur.fetchone()
         cur.close()
         if not row:
@@ -175,9 +174,9 @@ def load_sirah_tersimpan(date: str):
     except Exception as e:
         global _db_conn
         _db_conn = None  # reset koneksi stale
-        print(f"[sirah-simpan GET] DB error (return exists:false): {e}")
-        # Jangan lempar 500 — kembalikan exists:false agar frontend tidak error
-        return {"exists": False}
+        print(f"[sirah-simpan GET] DB error: {e}")
+        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+
 
 @app.delete("/api/sirah-simpan")
 def hapus_sirah_tersimpan(date: str):
