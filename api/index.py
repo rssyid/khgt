@@ -23,7 +23,7 @@ DB_PATH = os.path.join(os.path.dirname(__file__), "kalender.db")
 NEON_URL = os.environ.get("DATABASE_URL")
 
 # ============================================================
-# OPTIMASI KINERJA: RE-USE KONEKSI NEON (Warm Starts)
+# KONEKSI DATABASE
 # ============================================================
 _db_conn = None
 _sirah_table_ready = False
@@ -35,12 +35,32 @@ def get_db_connection():
     return conn
 
 def get_neon_connection():
+    """
+    Buat atau reuse koneksi Neon DB.
+    - connect_timeout=5  → gagal cepat, tidak hang 10+ detik
+    - Health check sebelum reuse → reset jika koneksi stale
+    """
     global _db_conn
     if not NEON_URL:
-        raise HTTPException(status_code=500, detail="DATABASE_URL belum disetel di Vercel")
-    
-    if _db_conn is None or _db_conn.closed != 0:
-        _db_conn = psycopg2.connect(NEON_URL)
+        raise Exception("DATABASE_URL tidak disetel di Vercel")
+
+    # Cek apakah koneksi lama masih hidup
+    if _db_conn is not None:
+        try:
+            if _db_conn.closed == 0:
+                cur = _db_conn.cursor()
+                cur.execute("SELECT 1")
+                cur.close()
+                return _db_conn  # koneksi masih bagus
+        except Exception:
+            pass  # koneksi stale, buat yang baru
+        _db_conn = None
+
+    _db_conn = psycopg2.connect(
+        NEON_URL,
+        connect_timeout=5,      # ← gagal dalam 5 detik jika cold start
+        options="-c statement_timeout=8000",  # ← query max 8 detik
+    )
     return _db_conn
 
 def ensure_sirah_table():
@@ -114,8 +134,8 @@ class SirahEdit(BaseModel):
 @app.post("/api/sirah-simpan")
 def simpan_sirah(data: SirahEdit):
     """Simpan atau update konten sirah untuk satu tanggal ke Neon PostgreSQL."""
-    ensure_sirah_table()
     try:
+        ensure_sirah_table()
         conn = get_neon_connection()
         cur = conn.cursor()
         cur.execute("""
@@ -132,30 +152,38 @@ def simpan_sirah(data: SirahEdit):
         cur.close()
         return {"success": True, "date_iso": data.date_iso}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gagal menyimpan ke database: {str(e)}")
+        global _db_conn
+        _db_conn = None  # reset koneksi agar request berikutnya coba fresh
+        raise HTTPException(status_code=500, detail=f"Gagal menyimpan: {str(e)}")
 
 @app.get("/api/sirah-simpan")
 def load_sirah_tersimpan(date: str):
-    """Muat konten sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
-    ensure_sirah_table()
+    """
+    Muat konten sirah tersimpan. 
+    Selalu return 200 — { exists: false } jika tidak ada / DB unreachable.
+    """
     try:
+        ensure_sirah_table()
         conn = get_neon_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date,))
         row = cur.fetchone()
         cur.close()
         if not row:
-            # Kembalikan 200 dengan exists:false agar browser tidak log error 404
             return {"exists": False}
         return {"exists": True, **dict(row)}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gagal memuat dari database: {str(e)}")
+        global _db_conn
+        _db_conn = None  # reset koneksi stale
+        print(f"[sirah-simpan GET] DB error (return exists:false): {e}")
+        # Jangan lempar 500 — kembalikan exists:false agar frontend tidak error
+        return {"exists": False}
 
 @app.delete("/api/sirah-simpan")
 def hapus_sirah_tersimpan(date: str):
     """Hapus editan sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
-    ensure_sirah_table()
     try:
+        ensure_sirah_table()
         conn = get_neon_connection()
         cur = conn.cursor()
         cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date,))
@@ -163,7 +191,9 @@ def hapus_sirah_tersimpan(date: str):
         cur.close()
         return {"success": True}
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Gagal menghapus data: {str(e)}")
+        global _db_conn
+        _db_conn = None
+        raise HTTPException(status_code=500, detail=f"Gagal menghapus: {str(e)}")
 
 # =============================================
 # ENDPOINT AI SIRAH (GEMINI DENGAN CACHE NEON)
