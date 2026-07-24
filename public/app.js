@@ -78,32 +78,14 @@ async function loadDateData(dateObj) {
     console.log('[DEBUG] loadDateData DIPANGGIL untuk:', dateIso);
 
     try {
+        // === TAHAP 1: Tanggal (SQLite — cepat) ===
         const response = await fetch(`/api/date/${dateIso}`);
         console.log('[DEBUG] /api/date status:', response.status);
         if (!response.ok) throw new Error("Data tidak tersedia");
         const data = await response.json();
         console.log('[DEBUG] data diterima:', data.weekday_name_id, data.hijri_day, data.hijri_month);
 
-        let savedData = null;
-        try {
-            // Timeout 4 detik — cegah hang saat Neon DB cold start
-            const controller = new AbortController();
-            const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-            const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`, {
-                signal: controller.signal
-            });
-            clearTimeout(timeoutId);
-
-            const saveJson = await saveRes.json();
-            console.log('[DEBUG] sirah-simpan exists:', saveJson.exists);
-            if (saveJson.exists) savedData = saveJson;
-        } catch (e) {
-            console.log('[DEBUG] sirah-simpan error (diabaikan):', e.message);
-        }
-
-
-        console.log('[DEBUG] mulai update DOM...');
+        // Langsung update tanggal — tidak perlu tunggu sirah-simpan
         document.getElementById('uiHari').innerText = data.weekday_name_id;
         document.getElementById('uiTglHijri').innerText = data.hijri_day;
         document.getElementById('uiBulanHijri').innerText = data.hijri_month;
@@ -112,6 +94,7 @@ async function loadDateData(dateObj) {
         document.getElementById('uiBulanMasehi').innerText = namaBulanMasehi[data.gregorian_month - 1];
         document.getElementById('uiTahunMasehi').innerText = data.gregorian_year + " M";
 
+        // Update Event Badge
         const eventWrapper = document.getElementById('uiEventWrapper');
         const eventNameElem = document.getElementById('uiEventName');
         if (data.event_name && data.event_name.trim() !== "") {
@@ -121,23 +104,35 @@ async function loadDateData(dateObj) {
             eventWrapper.classList.add('hidden');
             eventNameElem.innerText = "";
         }
-
-        if (savedData) {
-            document.getElementById('uiSirahKategori').innerText = savedData.kategori || "Sirah Nabawiyah";
-            document.getElementById('uiSirahJudul').innerText = savedData.judul;
-            document.getElementById('uiSirahKonten').innerHTML = savedData.konten_html;
-            document.getElementById('uiSirahSumber').innerText = savedData.sumber;
-        } else {
-            document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
-            document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
-            document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
-            document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
-            document.getElementById('cekSumberBtn').classList.add('hidden');
-        }
         console.log('[DEBUG] DOM update SELESAI ✅');
 
+        // === TAHAP 2: Sirah (Neon DB — mungkin lambat) ===
+        // Jalankan di background, TIDAK diawait — tanggal sudah tampil
+        (async () => {
+            try {
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 6000);
+                const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`, {
+                    signal: controller.signal
+                });
+                clearTimeout(timeoutId);
+                const saveJson = await saveRes.json();
+                console.log('[DEBUG] sirah-simpan exists:', saveJson.exists);
+
+                if (saveJson.exists) {
+                    document.getElementById('uiSirahKategori').innerText = saveJson.kategori || "Sirah Nabawiyah";
+                    document.getElementById('uiSirahJudul').innerText = saveJson.judul;
+                    document.getElementById('uiSirahKonten').innerHTML = saveJson.konten_html;
+                    document.getElementById('uiSirahSumber').innerText = saveJson.sumber;
+                }
+                // Jika tidak ada data (exists: false), biarkan konten default
+            } catch (e) {
+                console.log('[DEBUG] sirah-simpan error (diabaikan):', e.message);
+            }
+        })();
+
     } catch (error) {
-        console.error('[DEBUG] loadDateData ERROR (catch block):', error.message, error.stack);
+        console.error('[DEBUG] loadDateData ERROR:', error.message);
         document.getElementById('uiHari').innerText = "-";
         document.getElementById('uiTglHijri').innerText = "-";
         document.getElementById('uiBulanHijri').innerText = "-";
@@ -146,11 +141,6 @@ async function loadDateData(dateObj) {
         document.getElementById('uiBulanMasehi').innerText = "-";
         document.getElementById('uiTahunMasehi').innerText = "-";
         document.getElementById('uiEventWrapper').classList.add('hidden');
-        document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
-        document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
-        document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
-        document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
-        document.getElementById('cekSumberBtn').classList.add('hidden');
     }
 }
 
