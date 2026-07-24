@@ -73,9 +73,38 @@ function fadeTransition(elementId, updateCallback) {
 // MUAT DATA TANGGAL (SQLite + Neon DB secara paralel)
 // ============================================================
 
+// ============================================================
+// CACHE SIRAH (localStorage) — fallback saat Neon DB flaky
+// ============================================================
+
+function sirahCacheKey(dateIso) { return `khgt_sirah_${dateIso}`; }
+
+function sirahCacheGet(dateIso) {
+    try {
+        const raw = localStorage.getItem(sirahCacheKey(dateIso));
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) { return null; }
+}
+
+function sirahCacheSet(dateIso, data) {
+    try {
+        localStorage.setItem(sirahCacheKey(dateIso), JSON.stringify(data));
+    } catch (e) { /* storage penuh, abaikan */ }
+}
+
+function applySirahToDOM(sirahData) {
+    document.getElementById('uiSirahKategori').innerText = sirahData.kategori || 'Sirah Nabawiyah';
+    document.getElementById('uiSirahJudul').innerText = sirahData.judul;
+    document.getElementById('uiSirahKonten').innerHTML = sirahData.konten_html;
+    document.getElementById('uiSirahSumber').innerText = sirahData.sumber;
+}
+
+// ============================================================
+// MUAT DATA TANGGAL
+// ============================================================
+
 async function loadDateData(dateObj) {
     const dateIso = formatDateISO(dateObj);
-    console.log('[DEBUG] loadDateData DIPANGGIL untuk:', dateIso);
 
     try {
         // === TAHAP 1: Tanggal (SQLite — cepat) ===
@@ -107,27 +136,30 @@ async function loadDateData(dateObj) {
         console.log('[DEBUG] DOM update SELESAI ✅');
 
         // === TAHAP 2: Sirah (Neon DB — mungkin lambat) ===
-        // Jalankan di background, TIDAK diawait — tanggal sudah tampil
+        // Step A: Load dari localStorage cache dulu (instan)
+        const cached = sirahCacheGet(dateIso);
+        if (cached) {
+            applySirahToDOM(cached);
+        }
+
+        // Step B: Sync dari network di background
         (async () => {
             try {
                 const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 6000);
+                const timeoutId = setTimeout(() => controller.abort(), 8000);
                 const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`, {
                     signal: controller.signal
                 });
                 clearTimeout(timeoutId);
                 const saveJson = await saveRes.json();
-                console.log('[DEBUG] sirah-simpan exists:', saveJson.exists);
 
                 if (saveJson.exists) {
-                    document.getElementById('uiSirahKategori').innerText = saveJson.kategori || "Sirah Nabawiyah";
-                    document.getElementById('uiSirahJudul').innerText = saveJson.judul;
-                    document.getElementById('uiSirahKonten').innerHTML = saveJson.konten_html;
-                    document.getElementById('uiSirahSumber').innerText = saveJson.sumber;
+                    // Update DOM dan perbarui cache
+                    applySirahToDOM(saveJson);
+                    sirahCacheSet(dateIso, saveJson);
                 }
-                // Jika tidak ada data (exists: false), biarkan konten default
             } catch (e) {
-                console.log('[DEBUG] sirah-simpan error (diabaikan):', e.message);
+                // Network gagal — cache sudah digunakan di Step A
             }
         })();
 
@@ -396,6 +428,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 body: JSON.stringify(payload),
             });
             if (!response.ok) throw new Error("Server error");
+
+            // Simpan ke localStorage agar tersedia offline/saat Neon DB cold start
+            sirahCacheSet(payload.date_iso, {
+                exists: true,
+                kategori: payload.kategori,
+                judul: payload.judul,
+                konten_html: payload.konten_html,
+                sumber: payload.sumber,
+            });
+
             showToast("☁️ Perubahan teks otomatis tersimpan!");
             btn.innerHTML = `<svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg> Simpan Teks`;
         } catch (err) {
