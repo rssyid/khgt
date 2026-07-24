@@ -471,7 +471,7 @@
                 if (!response.ok) throw new Error("Data tidak tersedia");
                 const data = await response.json();
                 
-                // Langsung tampilkan tanggal
+                // Langsung tampilkan tanggal INSTAN (0ms delay)
                 document.getElementById('uiHari').innerText = data.weekday_name_id;
                 document.getElementById('uiTglHijri').innerText = data.hijri_day;
                 document.getElementById('uiBulanHijri').innerText = data.hijri_month;
@@ -491,28 +491,25 @@
                     eventNameElem.innerText = "";
                 }
 
-                // Ambil data sirah tersimpan di background
-                try {
-                    const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`);
-                    const saveJson = await saveRes.json();
-                    if (saveJson && saveJson.exists) {
-                        document.getElementById('uiSirahKategori').innerText = saveJson.kategori || "Sirah Nabawiyah";
-                        document.getElementById('uiSirahJudul').innerText = saveJson.judul || "Judul Peristiwa";
-                        document.getElementById('uiSirahKonten').innerHTML = saveJson.konten_html || "";
-                        document.getElementById('uiSirahSumber').innerText = saveJson.sumber || "";
-                        document.getElementById('cekSumberBtn').classList.add('hidden');
-                        return;
-                    }
-                } catch (e) {
-                    console.warn("Error fetching saved sirah:", e);
-                }
-
-                // Default jika tidak ada editan tersimpan
+                // Set default tampilan Sirah awal
                 document.getElementById('uiSirahKategori').innerText = 'Sirah Nabawiyah';
                 document.getElementById('uiSirahJudul').innerText = 'Judul Peristiwa';
                 document.getElementById('uiSirahKonten').innerHTML = '<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>';
                 document.getElementById('uiSirahSumber').innerText = '(Kitab Rujukan)';
                 document.getElementById('cekSumberBtn').classList.add('hidden');
+
+                // Ambil data sirah tersimpan di BACKGROUND (NON-BLOCKING)
+                fetch(`/api/sirah-simpan?date=${dateIso}`)
+                    .then(res => res.json())
+                    .then(saveJson => {
+                        if (saveJson && saveJson.exists) {
+                            document.getElementById('uiSirahKategori').innerText = saveJson.kategori || "Sirah Nabawiyah";
+                            document.getElementById('uiSirahJudul').innerText = saveJson.judul || "Judul Peristiwa";
+                            document.getElementById('uiSirahKonten').innerHTML = saveJson.konten_html || "";
+                            document.getElementById('uiSirahSumber').innerText = saveJson.sumber || "";
+                        }
+                    })
+                    .catch(e => console.warn("Background sirah fetch error:", e));
 
             } catch (error) {
                 console.warn("Data tanggal tidak ditemukan di database:", dateIso);
@@ -532,6 +529,7 @@
                 document.getElementById('cekSumberBtn').classList.add('hidden');
             }
         }
+
 
         // Navigasi Hari
         document.getElementById('prevBtn').addEventListener('click', () => {
