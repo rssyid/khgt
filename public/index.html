@@ -547,10 +547,11 @@
 
         document.getElementById('datePicker').addEventListener('change', (e) => {
             if (e.target.value) {
-                currentDate = new Date(e.target.value);
+                currentDate = new Date(e.target.value + 'T00:00:00');
                 loadDateData(currentDate);
             }
         });
+
 
         // Variabel global untuk menyimpan URL sumber terakhir
         let currentSumberUrl = null;

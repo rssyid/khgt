@@ -199,10 +199,10 @@ def hapus_sirah_tersimpan(date: str):
 # =============================================
 
 MODEL_FALLBACK_LIST = [
-    "gemini-3.5-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.6-flash",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+    "gemini-1.5-pro",
 ]
 
 def call_gemini(model: str, api_key: str, payload: dict):
@@ -214,6 +214,7 @@ def call_gemini(model: str, api_key: str, payload: dict):
     req = urllib.request.Request(url, data=json.dumps(payload).encode('utf-8'), headers=headers, method='POST')
     with urllib.request.urlopen(req, timeout=30) as response:
         return json.loads(response.read().decode('utf-8'))
+
 
 @app.get("/api/sirah")
 def get_sirah_ai(bulan: str, tanggal: str):
@@ -301,19 +302,10 @@ Berikan output HANYA dalam format JSON dengan struktur yang tepat seperti ini ta
 
         except urllib.error.HTTPError as e:
             error_body = e.read().decode('utf-8')
-            print(f"[{model}] Google API Error:", error_body)
+            print(f"[{model}] Google API Error ({e.code}):", error_body)
+            last_error_msg = f"[{model}] HTTP {e.code}: {error_body}"
+            continue
 
-            try:
-                error_json = json.loads(error_body)
-                status = error_json.get("error", {}).get("status", "")
-            except Exception:
-                status = ""
-
-            if e.code == 429 or status == "RESOURCE_EXHAUSTED":
-                last_error_msg = error_body
-                continue
-            else:
-                raise HTTPException(status_code=500, detail=f"Gagal dari Google ({model}): {error_body}")
 
         except json.JSONDecodeError:
             last_error_msg = f"[{model}] AI mengembalikan format teks biasa (bukan JSON)"
