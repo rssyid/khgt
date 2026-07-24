@@ -119,9 +119,7 @@ khgt/
 │   └── 🗄️ kalender.db  # Database SQLite (data tanggal Hijriah)
 │
 └── 📂 public/
-    ├── 🌐 index.html   # Struktur HTML (markup saja)
-    ├── 🎨 style.css    # CSS kustom (kanvas, tipografi, animasi)
-    ├── ⚙️  app.js       # Seluruh logika JavaScript
+    ├── 🌐 index.html   # Seluruh tampilan (HTML, CSS, JS terintegrasi)
     └── 🖼️ back.png      # Background watermark kanvas
 ```
 
