@@ -218,11 +218,11 @@ def call_gemini(model: str, api_key: str, payload: dict):
 
 @app.get("/api/sirah")
 def get_sirah_ai(bulan: str, tanggal: str):
-    ensure_cache_table()
     hijri_key = f"{bulan.strip()}_{tanggal.strip()}".lower()
     
     # 1. Coba ambil dari cache database Neon dulu (Sangat Cepat & Hemat API)
     try:
+        ensure_cache_table()
         conn = get_neon_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT * FROM sirah_ai_cache WHERE hijri_key = %s", (hijri_key,))
