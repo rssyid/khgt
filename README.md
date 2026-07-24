@@ -109,16 +109,20 @@ graph TB
 khgt/
 │
 ├── 📄 README.md
-├── 📄 vercel.json          # Konfigurasi routing Vercel
-├── 📄 requirements.txt     # Dependensi Python
+├── 📄 LICENSE          # MIT License
+├── 📄 .gitignore
+├── 📄 vercel.json      # Konfigurasi routing Vercel
+├── 📄 requirements.txt # Dependensi Python
 │
 ├── 📂 api/
-│   ├── 🐍 index.py         # Backend FastAPI (semua endpoint)
-│   └── 🗄️ kalender.db      # Database SQLite (data tanggal Hijriah)
+│   ├── 🐍 index.py     # Backend FastAPI (semua endpoint)
+│   └── 🗄️ kalender.db  # Database SQLite (data tanggal Hijriah)
 │
 └── 📂 public/
-    ├── 🌐 index.html        # Frontend (HTML + CSS + JavaScript)
-    └── 🖼️ back.png          # Background watermark kanvas
+    ├── 🌐 index.html   # Struktur HTML (markup saja)
+    ├── 🎨 style.css    # CSS kustom (kanvas, tipografi, animasi)
+    ├── ⚙️  app.js       # Seluruh logika JavaScript
+    └── 🖼️ back.png      # Background watermark kanvas
 ```
 
 ---
@@ -402,9 +406,11 @@ flowchart TD
 
 | Layer | Teknologi | Versi | Keterangan |
 |---|---|---|---|
-| **Frontend** | HTML5 + Vanilla JavaScript | ES2022 | Single-file SPA tanpa framework |
-| **Styling** | Tailwind CSS | 3.x (CDN) | Utility-first CSS framework |
-| **Fonts** | Google Fonts — Amiri, Inter | - | Tipografi Arab & Latin premium |
+| **Markup** | HTML5 | - | Struktur halaman (`index.html`) |
+| **Styling** | Vanilla CSS | - | CSS kustom terpisah (`style.css`) |
+| **UI Framework** | Tailwind CSS | 3.x (CDN) | Utility-first CSS framework |
+| **Scripting** | Vanilla JavaScript | ES2022 | Logika aplikasi terpisah (`app.js`) |
+| **Fonts** | Google Fonts — Amiri, Plus Jakarta Sans | - | Tipografi Arab & Latin premium |
 | **Export** | html-to-image | 1.11 | DOM-to-PNG renderer |
 | **Backend** | FastAPI | 0.115+ | Python ASGI web framework |
 | **ASGI Server** | Uvicorn | Latest | Untuk pengembangan lokal |
