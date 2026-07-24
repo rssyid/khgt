@@ -36,12 +36,11 @@ def get_db_connection():
 
 def get_neon_connection():
     """
-    Buat koneksi fresh ke Neon DB dengan timeout 5 detik.
-    Untuk Vercel serverless, koneksi selalu fresh per-request untuk mencegah socket hang.
+    Buat koneksi fresh ke Neon DB dengan sslmode='require' dan timeout 3 detik.
     """
     if not NEON_URL:
         raise HTTPException(status_code=500, detail="DATABASE_URL belum disetel di Vercel")
-    return psycopg2.connect(NEON_URL, connect_timeout=5)
+    return psycopg2.connect(NEON_URL, sslmode='require', connect_timeout=3)
 
 def ensure_sirah_table():
     global _sirah_table_ready
@@ -120,13 +119,9 @@ class SirahEdit(BaseModel):
 @app.post("/api/sirah-simpan")
 def simpan_sirah(data: SirahEdit):
     """Simpan atau update konten sirah untuk satu tanggal ke Neon PostgreSQL."""
-    try:
-        ensure_sirah_table()
-    except Exception as e:
-        print("ensure_sirah_table error:", e)
-
     conn = None
     try:
+        ensure_sirah_table()
         conn = get_neon_connection()
         cur = conn.cursor()
         cur.execute("""
@@ -154,11 +149,6 @@ def load_sirah_tersimpan(date: str):
     """
     Muat konten sirah tersimpan dari Neon PostgreSQL.
     """
-    try:
-        ensure_sirah_table()
-    except Exception as e:
-        print("ensure_sirah_table error:", e)
-
     conn = None
     try:
         conn = get_neon_connection()
@@ -179,11 +169,6 @@ def load_sirah_tersimpan(date: str):
 @app.delete("/api/sirah-simpan")
 def hapus_sirah_tersimpan(date: str):
     """Hapus editan sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
-    try:
-        ensure_sirah_table()
-    except Exception as e:
-        print("ensure_sirah_table error:", e)
-
     conn = None
     try:
         conn = get_neon_connection()
@@ -198,6 +183,7 @@ def hapus_sirah_tersimpan(date: str):
     finally:
         if conn:
             conn.close()
+
 
 
 # =============================================
