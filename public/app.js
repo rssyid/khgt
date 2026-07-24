@@ -86,13 +86,22 @@ async function loadDateData(dateObj) {
 
         let savedData = null;
         try {
-            const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`);
+            // Timeout 4 detik — cegah hang saat Neon DB cold start
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 4000);
+
+            const saveRes = await fetch(`/api/sirah-simpan?date=${dateIso}`, {
+                signal: controller.signal
+            });
+            clearTimeout(timeoutId);
+
             const saveJson = await saveRes.json();
             console.log('[DEBUG] sirah-simpan exists:', saveJson.exists);
             if (saveJson.exists) savedData = saveJson;
         } catch (e) {
             console.log('[DEBUG] sirah-simpan error (diabaikan):', e.message);
         }
+
 
         console.log('[DEBUG] mulai update DOM...');
         document.getElementById('uiHari').innerText = data.weekday_name_id;
