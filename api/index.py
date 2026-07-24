@@ -36,73 +36,59 @@ def get_db_connection():
 
 def get_neon_connection():
     """
-    Buat atau reuse koneksi Neon DB.
-    - connect_timeout=5  → gagal cepat, tidak hang 10+ detik
-    - Health check sebelum reuse → reset jika koneksi stale
+    Buat koneksi fresh ke Neon DB dengan timeout 5 detik.
+    Untuk Vercel serverless, koneksi selalu fresh per-request untuk mencegah socket hang.
     """
-    global _db_conn
     if not NEON_URL:
         raise Exception("DATABASE_URL tidak disetel di Vercel")
-
-    # Cek apakah koneksi lama masih hidup
-    if _db_conn is not None:
-        try:
-            if _db_conn.closed == 0:
-                cur = _db_conn.cursor()
-                cur.execute("SELECT 1")
-                cur.close()
-                return _db_conn  # koneksi masih bagus
-        except Exception:
-            pass  # koneksi stale, buat yang baru
-        _db_conn = None
-
-    _db_conn = psycopg2.connect(
-        NEON_URL,
-        connect_timeout=5      # ← gagal dalam 5 detik jika cold start
-    )
-    return _db_conn
-
+    return psycopg2.connect(NEON_URL, connect_timeout=5)
 
 def ensure_sirah_table():
     global _sirah_table_ready
     if _sirah_table_ready:
         return
     conn = get_neon_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS sirah_edits (
-            date_iso TEXT PRIMARY KEY,
-            kategori TEXT DEFAULT 'Sirah Nabawiyah',
-            judul TEXT,
-            konten_html TEXT,
-            sumber TEXT,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    cur.execute("ALTER TABLE sirah_edits ADD COLUMN IF NOT EXISTS kategori TEXT DEFAULT 'Sirah Nabawiyah'")
-    conn.commit()
-    cur.close()
-    _sirah_table_ready = True
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS sirah_edits (
+                date_iso TEXT PRIMARY KEY,
+                kategori TEXT DEFAULT 'Sirah Nabawiyah',
+                judul TEXT,
+                konten_html TEXT,
+                sumber TEXT,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cur.execute("ALTER TABLE sirah_edits ADD COLUMN IF NOT EXISTS kategori TEXT DEFAULT 'Sirah Nabawiyah'")
+        conn.commit()
+        cur.close()
+        _sirah_table_ready = True
+    finally:
+        conn.close()
 
 def ensure_cache_table():
     global _cache_table_ready
     if _cache_table_ready:
         return
     conn = get_neon_connection()
-    cur = conn.cursor()
-    cur.execute("""
-        CREATE TABLE IF NOT EXISTS sirah_ai_cache (
-            hijri_key TEXT PRIMARY KEY,
-            judul TEXT,
-            konten_html TEXT,
-            sumber TEXT,
-            url_sumber TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
-    conn.commit()
-    cur.close()
-    _cache_table_ready = True
+    try:
+        cur = conn.cursor()
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS sirah_ai_cache (
+                hijri_key TEXT PRIMARY KEY,
+                judul TEXT,
+                konten_html TEXT,
+                sumber TEXT,
+                url_sumber TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        conn.commit()
+        cur.close()
+        _cache_table_ready = True
+    finally:
+        conn.close()
 
 # ============================================================
 # ENDPOINT TANGGAL (Dengan Cache-Control 1 Tahun)
@@ -136,6 +122,11 @@ def simpan_sirah(data: SirahEdit):
     """Simpan atau update konten sirah untuk satu tanggal ke Neon PostgreSQL."""
     try:
         ensure_sirah_table()
+    except Exception as e:
+        print("ensure_sirah_table error:", e)
+
+    conn = None
+    try:
         conn = get_neon_connection()
         cur = conn.cursor()
         cur.execute("""
@@ -152,9 +143,11 @@ def simpan_sirah(data: SirahEdit):
         cur.close()
         return {"success": True, "date_iso": data.date_iso}
     except Exception as e:
-        global _db_conn
-        _db_conn = None  # reset koneksi agar request berikutnya coba fresh
+        print(f"[sirah-simpan POST] DB error: {e}")
         raise HTTPException(status_code=500, detail=f"Gagal menyimpan: {str(e)}")
+    finally:
+        if conn:
+            conn.close()
 
 @app.get("/api/sirah-simpan")
 def load_sirah_tersimpan(date: str):
@@ -163,6 +156,11 @@ def load_sirah_tersimpan(date: str):
     """
     try:
         ensure_sirah_table()
+    except Exception as e:
+        print("ensure_sirah_table error:", e)
+
+    conn = None
+    try:
         conn = get_neon_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
         cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
@@ -172,27 +170,35 @@ def load_sirah_tersimpan(date: str):
             return {"exists": False}
         return {"exists": True, **dict(row)}
     except Exception as e:
-        global _db_conn
-        _db_conn = None  # reset koneksi stale
         print(f"[sirah-simpan GET] DB error: {e}")
-        raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
-
+        return {"exists": False}
+    finally:
+        if conn:
+            conn.close()
 
 @app.delete("/api/sirah-simpan")
 def hapus_sirah_tersimpan(date: str):
     """Hapus editan sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
     try:
         ensure_sirah_table()
+    except Exception as e:
+        print("ensure_sirah_table error:", e)
+
+    conn = None
+    try:
         conn = get_neon_connection()
         cur = conn.cursor()
-        cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date,))
+        cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
         conn.commit()
         cur.close()
         return {"success": True}
     except Exception as e:
-        global _db_conn
-        _db_conn = None
+        print(f"[sirah-simpan DELETE] DB error: {e}")
         raise HTTPException(status_code=500, detail=f"Gagal menghapus: {str(e)}")
+    finally:
+        if conn:
+            conn.close()
+
 
 # =============================================
 # ENDPOINT AI SIRAH (GEMINI DENGAN CACHE NEON)
@@ -224,18 +230,21 @@ def get_sirah_ai(bulan: str, tanggal: str):
     try:
         ensure_cache_table()
         conn = get_neon_connection()
-        cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("SELECT * FROM sirah_ai_cache WHERE hijri_key = %s", (hijri_key,))
-        cached = cur.fetchone()
-        cur.close()
-        if cached:
-            return {
-                "Judul": cached["judul"],
-                "kontent": cached["konten_html"],
-                "sumber": cached["sumber"],
-                "url_sumber": cached["url_sumber"],
-                "_cached": True
-            }
+        try:
+            cur = conn.cursor(cursor_factory=RealDictCursor)
+            cur.execute("SELECT * FROM sirah_ai_cache WHERE hijri_key = %s", (hijri_key,))
+            cached = cur.fetchone()
+            cur.close()
+            if cached:
+                return {
+                    "Judul": cached["judul"],
+                    "kontent": cached["konten_html"],
+                    "sumber": cached["sumber"],
+                    "url_sumber": cached["url_sumber"],
+                    "_cached": True
+                }
+        finally:
+            conn.close()
     except Exception as e:
         print("Gagal membaca cache AI Neon:", e)
         # Jika cache gagal, lanjutkan panggil Gemini
@@ -287,18 +296,22 @@ Berikan output HANYA dalam format JSON dengan struktur yang tepat seperti ini ta
             # 3. Simpan hasil generate AI ke cache database Neon
             try:
                 conn = get_neon_connection()
-                cur = conn.cursor()
-                cur.execute("""
-                    INSERT INTO sirah_ai_cache (hijri_key, judul, konten_html, sumber, url_sumber)
-                    VALUES (%s, %s, %s, %s, %s)
-                    ON CONFLICT (hijri_key) DO NOTHING
-                """, (hijri_key, parsed_json["Judul"], parsed_json["kontent"], parsed_json["sumber"], parsed_json["url_sumber"]))
-                conn.commit()
-                cur.close()
+                try:
+                    cur = conn.cursor()
+                    cur.execute("""
+                        INSERT INTO sirah_ai_cache (hijri_key, judul, konten_html, sumber, url_sumber)
+                        VALUES (%s, %s, %s, %s, %s)
+                        ON CONFLICT (hijri_key) DO NOTHING
+                    """, (hijri_key, parsed_json["Judul"], parsed_json["kontent"], parsed_json["sumber"], parsed_json["url_sumber"]))
+                    conn.commit()
+                    cur.close()
+                finally:
+                    conn.close()
             except Exception as cache_err:
                 print("Gagal menyimpan cache AI Neon:", cache_err)
 
             return parsed_json
+
 
         except urllib.error.HTTPError as e:
             error_body = e.read().decode('utf-8')
