@@ -23,7 +23,7 @@ DB_PATH = os.path.join(os.path.dirname(__file__), "kalender.db")
 NEON_URL = os.environ.get("DATABASE_URL")
 
 # ============================================================
-# KONEKSI DATABASE
+# OPTIMASI KINERJA: RE-USE KONEKSI NEON (Warm Starts)
 # ============================================================
 _db_conn = None
 _sirah_table_ready = False
@@ -35,60 +35,54 @@ def get_db_connection():
     return conn
 
 def get_neon_connection():
-    """
-    Buat koneksi fresh ke Neon DB dengan timeout 5 detik.
-    Untuk Vercel serverless, koneksi selalu fresh per-request untuk mencegah socket hang.
-    """
+    global _db_conn
     if not NEON_URL:
-        raise Exception("DATABASE_URL tidak disetel di Vercel")
-    return psycopg2.connect(NEON_URL, connect_timeout=5)
+        raise HTTPException(status_code=500, detail="DATABASE_URL belum disetel di Vercel")
+    
+    if _db_conn is None or _db_conn.closed != 0:
+        _db_conn = psycopg2.connect(NEON_URL)
+    return _db_conn
 
 def ensure_sirah_table():
     global _sirah_table_ready
     if _sirah_table_ready:
         return
     conn = get_neon_connection()
-    try:
-        cur = conn.cursor()
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS sirah_edits (
-                date_iso TEXT PRIMARY KEY,
-                kategori TEXT DEFAULT 'Sirah Nabawiyah',
-                judul TEXT,
-                konten_html TEXT,
-                sumber TEXT,
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        cur.execute("ALTER TABLE sirah_edits ADD COLUMN IF NOT EXISTS kategori TEXT DEFAULT 'Sirah Nabawiyah'")
-        conn.commit()
-        cur.close()
-        _sirah_table_ready = True
-    finally:
-        conn.close()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS sirah_edits (
+            date_iso TEXT PRIMARY KEY,
+            kategori TEXT DEFAULT 'Sirah Nabawiyah',
+            judul TEXT,
+            konten_html TEXT,
+            sumber TEXT,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cur.execute("ALTER TABLE sirah_edits ADD COLUMN IF NOT EXISTS kategori TEXT DEFAULT 'Sirah Nabawiyah'")
+    conn.commit()
+    cur.close()
+    _sirah_table_ready = True
 
 def ensure_cache_table():
     global _cache_table_ready
     if _cache_table_ready:
         return
     conn = get_neon_connection()
-    try:
-        cur = conn.cursor()
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS sirah_ai_cache (
-                hijri_key TEXT PRIMARY KEY,
-                judul TEXT,
-                konten_html TEXT,
-                sumber TEXT,
-                url_sumber TEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        """)
-        conn.commit()
-        cur.close()
-        _cache_table_ready = True
-    finally:
-        conn.close()
+    cur = conn.cursor()
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS sirah_ai_cache (
+            hijri_key TEXT PRIMARY KEY,
+            judul TEXT,
+            konten_html TEXT,
+            sumber TEXT,
+            url_sumber TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.commit()
+    cur.close()
+    _cache_table_ready = True
 
 # ============================================================
 # ENDPOINT TANGGAL (Dengan Cache-Control 1 Tahun)
@@ -120,12 +114,7 @@ class SirahEdit(BaseModel):
 @app.post("/api/sirah-simpan")
 def simpan_sirah(data: SirahEdit):
     """Simpan atau update konten sirah untuk satu tanggal ke Neon PostgreSQL."""
-    try:
-        ensure_sirah_table()
-    except Exception as e:
-        print("ensure_sirah_table error:", e)
-
-    conn = None
+    ensure_sirah_table()
     try:
         conn = get_neon_connection()
         cur = conn.cursor()
@@ -143,72 +132,48 @@ def simpan_sirah(data: SirahEdit):
         cur.close()
         return {"success": True, "date_iso": data.date_iso}
     except Exception as e:
-        print(f"[sirah-simpan POST] DB error: {e}")
-        raise HTTPException(status_code=500, detail=f"Gagal menyimpan: {str(e)}")
-    finally:
-        if conn:
-            conn.close()
+        raise HTTPException(status_code=500, detail=f"Gagal menyimpan ke database: {str(e)}")
 
 @app.get("/api/sirah-simpan")
 def load_sirah_tersimpan(date: str):
-    """
-    Muat konten sirah tersimpan dari Neon PostgreSQL.
-    """
-    try:
-        ensure_sirah_table()
-    except Exception as e:
-        print("ensure_sirah_table error:", e)
-
-    conn = None
+    """Muat konten sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
+    ensure_sirah_table()
     try:
         conn = get_neon_connection()
         cur = conn.cursor(cursor_factory=RealDictCursor)
-        cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
+        cur.execute("SELECT * FROM sirah_edits WHERE date_iso = %s", (date,))
         row = cur.fetchone()
         cur.close()
         if not row:
+            # Kembalikan 200 dengan exists:false agar browser tidak log error 404
             return {"exists": False}
         return {"exists": True, **dict(row)}
     except Exception as e:
-        print(f"[sirah-simpan GET] DB error: {e}")
-        return {"exists": False}
-    finally:
-        if conn:
-            conn.close()
+        raise HTTPException(status_code=500, detail=f"Gagal memuat dari database: {str(e)}")
 
 @app.delete("/api/sirah-simpan")
 def hapus_sirah_tersimpan(date: str):
     """Hapus editan sirah tersimpan untuk satu tanggal dari Neon PostgreSQL."""
-    try:
-        ensure_sirah_table()
-    except Exception as e:
-        print("ensure_sirah_table error:", e)
-
-    conn = None
+    ensure_sirah_table()
     try:
         conn = get_neon_connection()
         cur = conn.cursor()
-        cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date.strip(),))
+        cur.execute("DELETE FROM sirah_edits WHERE date_iso = %s", (date,))
         conn.commit()
         cur.close()
         return {"success": True}
     except Exception as e:
-        print(f"[sirah-simpan DELETE] DB error: {e}")
-        raise HTTPException(status_code=500, detail=f"Gagal menghapus: {str(e)}")
-    finally:
-        if conn:
-            conn.close()
-
+        raise HTTPException(status_code=500, detail=f"Gagal menghapus data: {str(e)}")
 
 # =============================================
 # ENDPOINT AI SIRAH (GEMINI DENGAN CACHE NEON)
 # =============================================
 
 MODEL_FALLBACK_LIST = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
+    "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
 ]
 
 def call_gemini(model: str, api_key: str, payload: dict):
@@ -221,30 +186,26 @@ def call_gemini(model: str, api_key: str, payload: dict):
     with urllib.request.urlopen(req, timeout=30) as response:
         return json.loads(response.read().decode('utf-8'))
 
-
 @app.get("/api/sirah")
 def get_sirah_ai(bulan: str, tanggal: str):
+    ensure_cache_table()
     hijri_key = f"{bulan.strip()}_{tanggal.strip()}".lower()
     
     # 1. Coba ambil dari cache database Neon dulu (Sangat Cepat & Hemat API)
     try:
-        ensure_cache_table()
         conn = get_neon_connection()
-        try:
-            cur = conn.cursor(cursor_factory=RealDictCursor)
-            cur.execute("SELECT * FROM sirah_ai_cache WHERE hijri_key = %s", (hijri_key,))
-            cached = cur.fetchone()
-            cur.close()
-            if cached:
-                return {
-                    "Judul": cached["judul"],
-                    "kontent": cached["konten_html"],
-                    "sumber": cached["sumber"],
-                    "url_sumber": cached["url_sumber"],
-                    "_cached": True
-                }
-        finally:
-            conn.close()
+        cur = conn.cursor(cursor_factory=RealDictCursor)
+        cur.execute("SELECT * FROM sirah_ai_cache WHERE hijri_key = %s", (hijri_key,))
+        cached = cur.fetchone()
+        cur.close()
+        if cached:
+            return {
+                "Judul": cached["judul"],
+                "kontent": cached["konten_html"],
+                "sumber": cached["sumber"],
+                "url_sumber": cached["url_sumber"],
+                "_cached": True
+            }
     except Exception as e:
         print("Gagal membaca cache AI Neon:", e)
         # Jika cache gagal, lanjutkan panggil Gemini
@@ -296,29 +257,34 @@ Berikan output HANYA dalam format JSON dengan struktur yang tepat seperti ini ta
             # 3. Simpan hasil generate AI ke cache database Neon
             try:
                 conn = get_neon_connection()
-                try:
-                    cur = conn.cursor()
-                    cur.execute("""
-                        INSERT INTO sirah_ai_cache (hijri_key, judul, konten_html, sumber, url_sumber)
-                        VALUES (%s, %s, %s, %s, %s)
-                        ON CONFLICT (hijri_key) DO NOTHING
-                    """, (hijri_key, parsed_json["Judul"], parsed_json["kontent"], parsed_json["sumber"], parsed_json["url_sumber"]))
-                    conn.commit()
-                    cur.close()
-                finally:
-                    conn.close()
+                cur = conn.cursor()
+                cur.execute("""
+                    INSERT INTO sirah_ai_cache (hijri_key, judul, konten_html, sumber, url_sumber)
+                    VALUES (%s, %s, %s, %s, %s)
+                    ON CONFLICT (hijri_key) DO NOTHING
+                """, (hijri_key, parsed_json["Judul"], parsed_json["kontent"], parsed_json["sumber"], parsed_json["url_sumber"]))
+                conn.commit()
+                cur.close()
             except Exception as cache_err:
                 print("Gagal menyimpan cache AI Neon:", cache_err)
 
             return parsed_json
 
-
         except urllib.error.HTTPError as e:
             error_body = e.read().decode('utf-8')
-            print(f"[{model}] Google API Error ({e.code}):", error_body)
-            last_error_msg = f"[{model}] HTTP {e.code}: {error_body}"
-            continue
+            print(f"[{model}] Google API Error:", error_body)
 
+            try:
+                error_json = json.loads(error_body)
+                status = error_json.get("error", {}).get("status", "")
+            except Exception:
+                status = ""
+
+            if e.code == 429 or status == "RESOURCE_EXHAUSTED":
+                last_error_msg = error_body
+                continue
+            else:
+                raise HTTPException(status_code=500, detail=f"Gagal dari Google ({model}): {error_body}")
 
         except json.JSONDecodeError:
             last_error_msg = f"[{model}] AI mengembalikan format teks biasa (bukan JSON)"
