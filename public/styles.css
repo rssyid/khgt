@@ -1,0 +1,200 @@
+body {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    background-color: #f3f4f6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 1rem;
+}
+
+/* ============================================================
+   KANVAS UTAMA
+   - padding & border skala dengan container (cqw)
+   - container-type: inline-size → anak pakai unit cqw
+     (cqw = % lebar canvas, bukan viewport)
+   ============================================================ */
+.square-wrapper {
+    width: 100%;
+    max-width: 900px;
+    aspect-ratio: 1 / 1;
+    background-color: #ffffff;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1);
+    display: flex;
+    flex-direction: column;
+
+    /* Padding proporsional: ~3rem (48px) di 900px, ~1.5rem (24px) di 375px */
+    padding: clamp(1rem, 3.55cqw, 2rem) clamp(1.5rem, 5.33cqw, 3rem);
+
+    /* Aktifkan Container Query agar elemen anak bisa pakai cqw */
+    container-type: inline-size;
+
+    /* Border ganda yang skala proporsional terhadap kontainer */
+    border: clamp(4px, 1.11cqw, 10px) solid #003F72;
+    outline: clamp(1.5px, 0.44cqw, 4px) solid #003F72;
+    outline-offset: clamp(-8px, -0.88cqw, -3px);
+}
+
+.watermark {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: -10%;
+    width: 70%;
+    opacity: 0.08;
+    height: auto;
+    z-index: 0;
+    pointer-events: none;
+    object-fit: contain;
+}
+
+/* ============================================================
+   SISTEM TIPOGRAFI RESPONSIF (Container Query — unit cqw)
+   Semua ukuran di bawah ini proporsional terhadap lebar canvas
+   ============================================================ */
+
+/* Nama hari besar (SENIN, SELASA, …) (Diperbesar 1.3x) */
+.day-text {
+    font-size: clamp(2.86rem, 11.54cqw, 6.5rem);
+    letter-spacing: -0.03em;
+    line-height: 1;
+    /* Tambah space 2x di bawah hari */
+    margin-bottom: clamp(1rem, 3.55cqw, 2rem);
+}
+
+/* Subtitle & akronim di header (Diperbesar 1.3x) */
+.canvas-title-sub {
+    display: block;
+    font-size: clamp(0.975rem, 2.6cqw, 1.46rem);
+    letter-spacing: 0.2em;
+}
+.canvas-title-acr {
+    font-size: clamp(1.625rem, 5.2cqw, 2.925rem);
+    letter-spacing: 0.1em;
+}
+
+/* Badge nama event / hari khusus */
+.canvas-event-text {
+    font-size: clamp(0.65rem, 1.78cqw, 1rem);
+}
+
+/* Pill pembungkus tanggal (Hijriah / Masehi) */
+.date-pill {
+    border-radius: clamp(1.2rem, 4.44cqw, 2.5rem);
+    padding: clamp(0.3rem, 1.11cqw, 0.625rem);
+}
+
+/* Kotak angka tanggal di dalam pill */
+.date-num-box {
+    font-size: clamp(1.5rem, 5.33cqw, 3rem);
+    height: clamp(2.5rem, 8.88cqw, 5rem);
+    width: clamp(3.5rem, 12.44cqw, 7rem);
+    border-radius: clamp(0.9rem, 3.2cqw, 1.8rem);
+}
+
+/* Teks bulan di dalam pill (Diperbesar 1.5x) */
+.date-month-text {
+    font-size: clamp(1.275rem, 4cqw, 2.25rem);
+}
+
+/* Teks tahun di dalam pill (Diperbesar 1.5x) */
+.date-year-text {
+    font-size: clamp(1.05rem, 3.33cqw, 1.875rem);
+}
+
+/* Gap antar baris tanggal (Hijriah & Masehi) - Diperbesar 2x */
+.date-rows-gap {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(0.7rem, 2.22cqw, 1.25rem);
+}
+
+/* Card sirah */
+.sirah-card {
+    background-color: rgba(255, 255, 255, 0.65);
+    padding: clamp(0.6rem, 2.22cqw, 1.25rem) clamp(1rem, 3.55cqw, 2rem);
+    border-radius: clamp(0.6rem, 2.22cqw, 1.25rem);
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
+    width: 88%;
+    box-sizing: border-box;
+    border: 1.5px solid rgba(6, 95, 70, 0.2);
+}
+
+/* Badge "Sirah Nabawiyah" */
+.sirah-badge-text {
+    font-size: clamp(0.65rem, 1.78cqw, 1rem);
+    padding: 0.2em clamp(0.5rem, 1.78cqw, 0.875rem);
+}
+
+/* Judul peristiwa sirah */
+.sirah-judul-text {
+    font-size: clamp(1rem, 3.33cqw, 1.875rem);
+}
+
+/* Isi konten sirah */
+.sirah-konten-text {
+    font-size: clamp(0.75rem, 2cqw, 1.125rem);
+}
+
+/* Sumber / kitab rujukan */
+.sirah-sumber-text {
+    font-size: clamp(0.65rem, 1.78cqw, 1rem);
+}
+
+/* Font Amiri untuk judul sirah */
+.sirah-title-font {
+    font-family: 'Amiri', serif;
+}
+
+/* Pastikan elemen b, i, u di-render dengan benar di dalam contenteditable */
+[contenteditable="true"] b { font-weight: bold; }
+[contenteditable="true"] i { font-style: italic; }
+[contenteditable="true"] u { text-decoration: underline; }
+
+[contenteditable="true"]:hover {
+    background-color: rgba(0,0,0,0.03);
+    border-radius: 6px;
+    cursor: text;
+}
+[contenteditable="true"]:focus {
+    outline: 2px dashed #065f46;
+    background-color: rgba(0,0,0,0.01);
+    border-radius: 6px;
+}
+
+/* ============================================================
+   TOOLBAR RESPONSIF & MICRO-ANIMASI
+   ============================================================ */
+#toolbar button {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+#toolbar button:active {
+    transform: scale(0.96);
+}
+@media (max-width: 640px) {
+    #toolbar button, #toolbar input[type="date"] {
+        height: 2.5rem; /* h-10 on mobile */
+        font-size: 0.825rem;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+        border-radius: 0.75rem;
+    }
+}
+
+button:not(:disabled),
+input[type="date"] {
+    cursor: pointer;
+}
+button:disabled {
+    cursor: not-allowed;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}

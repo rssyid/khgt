@@ -109,18 +109,29 @@ graph TB
 khgt/
 │
 ├── 📄 README.md
-├── 📄 LICENSE          # MIT License
+├── 📄 LICENSE             # MIT License
 ├── 📄 .gitignore
-├── 📄 vercel.json      # Konfigurasi routing Vercel
-├── 📄 requirements.txt # Dependensi Python
+├── 📄 .env.example        # Template environment variables
+├── 📄 vercel.json         # Konfigurasi routing Vercel
+├── 📄 requirements.txt    # Dependensi Python produksi
+├── 📄 requirements-dev.txt# Dependensi pengujian lokal
 │
 ├── 📂 api/
-│   ├── 🐍 index.py     # Backend FastAPI (semua endpoint)
-│   └── 🗄️ kalender.db  # Database SQLite (data tanggal Hijriah)
+│   ├── 🐍 __init__.py     # Package marker
+│   ├── 🐍 index.py        # FastAPI entrypoint & endpoint + static dev fallback
+│   ├── 🐍 db.py           # Helper SQLite & context manager Neon PostgreSQL
+│   ├── 🐍 gemini.py       # Client & multi-model fallback Google Gemini
+│   ├── 🐍 security.py     # Validasi input, sanitasi HTML/URL & rate limiter
+│   └── 🗄️ kalender.db     # Database SQLite (data tanggal Hijriah terindeks)
 │
-└── 📂 public/
-    ├── 🌐 index.html   # Seluruh tampilan (HTML, CSS, JS terintegrasi)
-    └── 🖼️ back.png      # Background watermark kanvas
+├── 📂 public/
+│   ├── 🌐 index.html      # Struktur halaman utama
+│   ├── 🎨 styles.css      # CSS responsif kanvas & aksesibilitas
+│   ├── ⚙️ app.js          # Logika frontend, SWR localStorage & ekspor PNG
+│   └── 🖼️ back.png        # Background watermark kanvas
+│
+└── 📂 tests/
+    └── 🧪 test_api.py     # Suite pengujian API, sanitasi & integritas DB
 ```
 
 ---
@@ -129,20 +140,25 @@ khgt/
 
 ### SQLite — `kalender.db` *(Read-only, Bundled)*
 
-> Berisi data konversi tanggal Hijriah-Masehi yang telah dihitung sebelumnya untuk tahun 1940–2060.
+> Berisi data konversi tanggal Hijriah-Masehi yang telah dihitung sebelumnya untuk tahun 1970–2070 (16.302 baris unik, dengan `UNIQUE INDEX` pada `gregorian_date_iso`).
 
 ```sql
 -- Tabel utama data kalender
 CREATE TABLE kalender_harian (
-    gregorian_date_iso  TEXT PRIMARY KEY,   -- "2025-07-24"
-    gregorian_day       INTEGER,            -- 24
-    gregorian_month     INTEGER,            -- 7
-    gregorian_year      INTEGER,            -- 2025
-    hijri_day           INTEGER,            -- 28
-    hijri_month         TEXT,               -- "Muharram"
-    hijri_year          INTEGER,            -- 1447
-    weekday_name_id     TEXT,               -- "Kamis"
-    event_name          TEXT                -- "Hari Raya Idul Adha" / NULL
+    hijri_year          INTEGER,            -- 1448
+    hijri_month         TEXT,               -- "Jumadil Akhir"
+    hijri_month_num     INTEGER,            -- 6
+    hijri_day           INTEGER,            -- 29
+    gregorian_year      INTEGER,            -- 2026
+    gregorian_month     INTEGER,            -- 12
+    gregorian_day       INTEGER,            -- 8
+    gregorian_date_iso  TEXT,               -- "2026-12-08" (UNIQUE INDEX)
+    weekday_num         INTEGER,            -- 2
+    weekday_name_id     TEXT,               -- "Selasa"
+    pasaran             TEXT,               -- "Wage"
+    hijri_date_raw      TEXT,               -- "29 Jumadil Akhir 1448"
+    event_name          TEXT,               -- Nama hari khusus / NULL
+    is_special_day      INTEGER             -- 0 / 1
 );
 ```
 
@@ -150,15 +166,17 @@ CREATE TABLE kalender_harian (
 
 ### Neon PostgreSQL — `sirah_edits` *(Read-Write, Cloud)*
 
-> Menyimpan konten Sirah Nabawiyah yang telah diedit atau di-generate AI oleh pengguna.
+> Menyimpan konten Sirah Nabawiyah yang telah diedit atau di-generate AI oleh pengguna, termasuk `url_sumber` dan ukuran font kustom per kolom.
 
 ```sql
 CREATE TABLE IF NOT EXISTS sirah_edits (
-    date_iso    TEXT PRIMARY KEY,                       -- "2025-07-24"
+    date_iso    TEXT PRIMARY KEY,                       -- "2026-12-08"
     kategori    TEXT DEFAULT 'Sirah Nabawiyah',         -- Badge kategori
     judul       TEXT,                                   -- Judul peristiwa
-    konten_html TEXT,                                   -- Isi konten (HTML)
+    konten_html TEXT,                                   -- Isi konten (HTML tersanitasi)
     sumber      TEXT,                                   -- Nama kitab rujukan
+    url_sumber  TEXT DEFAULT '',                        -- URL validasi sumber (http/https)
+    font_sizes  TEXT DEFAULT '{}',                      -- JSON ukuran font A+/A- per kolom
     updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP     -- Timestamp terakhir disimpan
 );
 ```
@@ -230,6 +248,8 @@ Memuat konten Sirah yang telah disimpan pengguna untuk tanggal tertentu.
   "judul": "Peristiwa Penting di Muharram",
   "konten_html": "<p>Penjelasan peristiwa...</p>",
   "sumber": "(Sirah Ibnu Hisyam)",
+  "url_sumber": "https://...",
+  "font_sizes": { "judul": 28, "konten": 18 },
   "updated_at": "2025-07-24T06:00:00"
 }
 ```
@@ -239,12 +259,15 @@ Memuat konten Sirah yang telah disimpan pengguna untuk tanggal tertentu.
 { "exists": false }
 ```
 
+**Response `400 Bad Request`:** Format tanggal tidak valid.  
+**Response `503 Service Unavailable`:** Neon PostgreSQL tidak dapat dijangkau.
+
 
 ---
 
 ### `POST /api/sirah-simpan`
 
-Menyimpan atau memperbarui (upsert) konten Sirah untuk satu tanggal.
+Menyimpan atau memperbarui (upsert) konten Sirah untuk satu tanggal. Konten HTML disanitasi dan `url_sumber` divalidasi di backend.
 
 **Request Body:**
 ```json
@@ -253,7 +276,9 @@ Menyimpan atau memperbarui (upsert) konten Sirah untuk satu tanggal.
   "kategori": "Sirah Nabawiyah",
   "judul": "Judul Peristiwa",
   "konten_html": "<p>Isi konten HTML...</p>",
-  "sumber": "(Kitab Rujukan)"
+  "sumber": "(Kitab Rujukan)",
+  "url_sumber": "https://...",
+  "font_sizes": { "judul": 28 }
 }
 ```
 
@@ -261,6 +286,9 @@ Menyimpan atau memperbarui (upsert) konten Sirah untuk satu tanggal.
 ```json
 { "success": true, "date_iso": "2025-07-24" }
 ```
+
+**Response `400 Bad Request`:** Format tanggal/payload tidak valid.  
+**Response `503 Service Unavailable`:** Neon PostgreSQL tidak dapat dijangkau (draft lokal tetap aman di `localStorage` browser).
 
 ---
 
@@ -277,33 +305,36 @@ Menghapus konten Sirah tersimpan untuk satu tanggal (reset ke default).
 { "success": true }
 ```
 
+**Response `503 Service Unavailable`:** Neon PostgreSQL tidak dapat dijangkau.
+
 ---
 
 ### `GET /api/sirah?bulan={bulan}&tanggal={tanggal}`
 
-Menghasilkan ringkasan Sirah Nabawiyah via AI Gemini dengan sistem cache berlapis.
+Menghasilkan ringkasan Sirah Nabawiyah via AI Gemini dengan sistem cache berlapis dan rate-limiting pada cache miss.
 
 | Parameter | Tipe | Contoh |
 |---|---|---|
-| `bulan` | `query` | `Muharram` |
+| `bulan` | `query` | `Muharam` |
 | `tanggal` | `query` | `28` |
 
 **Response `200 OK` (dari AI / cache):**
 ```json
 {
-  "Judul": "Peristiwa Penting di Bulan Muharram",
+  "Judul": "Peristiwa Penting di Bulan Muharam",
   "kontent": "Ringkasan peristiwa maksimal 75 kata...",
   "sumber": "Sirah Ibnu Hisyam",
   "url_sumber": "https://...",
-  "_cached": true,
-  "_model_used": "gemini-2.5-flash"
+  "_cached": false,
+  "_model_used": "gemini-2.5-flash-lite"
 }
 ```
 
-> `_cached: true` → Data berasal dari Neon DB cache (instan, 0 biaya API)  
-> `_cached: false` → Data baru dari Gemini API (pertama kali di-generate)
+> `_cached: true` -> Data berasal dari Neon DB cache (instan, 0 biaya API)  
+> `_cached: false` -> Data baru dari Gemini API (pertama kali di-generate)
 
-**Response `429`:** Semua model Gemini kena rate-limit.
+**Response `400 Bad Request`:** Nama bulan atau angka tanggal Hijriah tidak valid.  
+**Response `429 Too Many Requests`:** Melebihi batas rate-limit atau semua model Gemini kena limit.
 
 ---
 
@@ -410,7 +441,7 @@ flowchart TD
 | Layer | Teknologi | Versi | Keterangan |
 |---|---|---|---|
 | **Markup** | HTML5 | - | Struktur halaman (`index.html`) |
-| **Styling** | Vanilla CSS | - | CSS kustom terpisah (`style.css`) |
+| **Styling** | Vanilla CSS | - | CSS kustom terpisah (`styles.css`) |
 | **UI Framework** | Tailwind CSS | 3.x (CDN) | Utility-first CSS framework |
 | **Scripting** | Vanilla JavaScript | ES2022 | Logika aplikasi terpisah (`app.js`) |
 | **Fonts** | Google Fonts — Amiri, Plus Jakarta Sans | - | Tipografi Arab & Latin premium |
@@ -464,16 +495,22 @@ Di Vercel Dashboard → **Settings → Environment Variables**:
 |---|---|---|
 | `DATABASE_URL` | `postgresql://user:pass@host/db?sslmode=require` | Connection string Neon PostgreSQL |
 | `GEMINI_API_KEY` | `AIzaSy...` | API Key Google Gemini |
+| `GEMINI_MODELS` | `gemini-2.5-flash-lite,gemini-2.5-flash,gemini-2.0-flash` | Opsional: override daftar model fallback |
+| `NEON_CONNECT_TIMEOUT` | `8` | Opsional: batas timeout koneksi Neon (detik) |
+| `AI_RATE_LIMIT_PER_MIN` | `10` | Opsional: batas request AI cache-miss per menit per IP |
+| `ALLOWED_ORIGINS` | `https://khgt.example.com` | Opsional: origin CORS yang diizinkan |
 
 ---
 
 ## 🔐 Environment Variables
 
+Lihat template lengkap pada [`.env.example`](.env.example).
+
 ```bash
 # .env.local (untuk pengembangan lokal)
 
 # Neon PostgreSQL Connection String
-DATABASE_URL="postgresql://neondb_owner:password@ep-xxx.neon.tech/neondb?sslmode=require&channel_binding=require"
+DATABASE_URL="postgresql://neondb_owner:password@ep-xxx.neon.tech/neondb?sslmode=require"
 
 # Google Gemini API Key
 GEMINI_API_KEY="AIzaSyXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
@@ -510,29 +547,33 @@ cp .env.example .env.local
 # Edit .env.local dan isi DATABASE_URL & GEMINI_API_KEY
 ```
 
-### Menjalankan Server
+### Menjalankan Server & Pengujian
 
 ```bash
-# Jalankan FastAPI dengan Uvicorn
+# Jalankan FastAPI + static frontend sekaligus dengan Uvicorn
 uvicorn api.index:app --reload --port 8000
 ```
 
-Buka browser di: `http://localhost:8000`
+Buka browser di: `http://localhost:8000` (FastAPI sudah melayani `public/` secara langsung saat dijalankan lokal).
 
-> **Catatan:** Untuk pengembangan lokal, file statis (`public/`) perlu di-serve terpisah atau akses langsung `public/index.html` via browser. Ubah base URL fetch di JS dari `/api/...` menjadi `http://localhost:8000/api/...` jika diperlukan.
+Untuk menjalankan pengujian otomatis:
+
+```bash
+pip install -r requirements-dev.txt
+python -m unittest discover -s tests -v
+```
 
 ---
 
 ## 🔁 Model Fallback Gemini
 
-Sistem menggunakan fallback chain otomatis jika satu model kena rate-limit (`429`):
+Sistem menggunakan fallback chain otomatis jika satu model mengembalikan error (`404`, `429`, `5xx`) atau `JSONDecodeError`. Daftar default di `api/gemini.py` (dapat di-override via `GEMINI_MODELS`):
 
 ```python
-MODEL_FALLBACK_LIST = [
-    "gemini-2.5-flash",        # Prioritas 1: Paling cepat & efisien
-    "gemini-2.0-flash",        # Prioritas 2: Seimbang & stabil
-    "gemini-1.5-flash",        # Prioritas 3: Fallback 1.5 Flash
-    "gemini-1.5-pro",          # Prioritas 4: Fallback 1.5 Pro
+DEFAULT_GEMINI_MODELS = [
+    "gemini-2.5-flash-lite",   # Prioritas 1: Paling cepat & hemat
+    "gemini-2.5-flash",        # Prioritas 2: Seimbang & stabil
+    "gemini-2.0-flash",        # Prioritas 3: Fallback stabil
 ]
 ```
 
