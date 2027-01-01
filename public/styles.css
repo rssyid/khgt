@@ -15,6 +15,15 @@ body {
    - container-type: inline-size → anak pakai unit cqw
      (cqw = % lebar canvas, bukan viewport)
    ============================================================ */
+#captureArea {
+    --theme-primary: #2c2677;
+    --theme-border: #003F72;
+    --theme-secondary: #b3b6d4;
+    --theme-tint-bg: rgba(179, 182, 212, 0.1);
+    --theme-card-border: rgba(6, 95, 70, 0.2);
+    --theme-focus-outline: #065f46;
+}
+
 .square-wrapper {
     width: 100%;
     max-width: 900px;
@@ -33,8 +42,8 @@ body {
     container-type: inline-size;
 
     /* Border ganda yang skala proporsional terhadap kontainer */
-    border: clamp(4px, 1.11cqw, 10px) solid #003F72;
-    outline: clamp(1.5px, 0.44cqw, 4px) solid #003F72;
+    border: clamp(4px, 1.11cqw, 10px) solid var(--theme-border);
+    outline: clamp(1.5px, 0.44cqw, 4px) solid var(--theme-border);
     outline-offset: clamp(-8px, -0.88cqw, -3px);
 }
 
@@ -120,7 +129,7 @@ body {
     box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
     width: 88%;
     box-sizing: border-box;
-    border: 1.5px solid rgba(6, 95, 70, 0.2);
+    border: 1.5px solid var(--theme-card-border);
 }
 
 /* Badge "Sirah Nabawiyah" */
@@ -160,7 +169,7 @@ body {
     cursor: text;
 }
 [contenteditable="true"]:focus {
-    outline: 2px dashed #065f46;
+    outline: 2px dashed var(--theme-focus-outline);
     background-color: rgba(0,0,0,0.01);
     border-radius: 6px;
 }
@@ -196,5 +205,132 @@ button:disabled {
     *, *::before, *::after {
         transition-duration: 0.01ms !important;
         animation-duration: 0.01ms !important;
+    }
+}
+
+/* ============================================================
+   TEMA WARNA KANVAS & PEMILIH TEMPLATE (RAMAH SENTUH TABLET)
+   ============================================================ */
+.theme-text-primary {
+    color: var(--theme-primary);
+}
+.theme-pill-hijri {
+    background-color: var(--theme-secondary);
+}
+.theme-pill-masehi {
+    background-color: var(--theme-primary);
+}
+.theme-badge {
+    color: var(--theme-primary);
+    background-color: var(--theme-tint-bg);
+}
+
+#toolbar button.theme-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    height: auto;
+    padding: 0.5rem 0.9rem;
+    border-radius: 0.75rem;
+    border: 2px solid #e5e7eb;
+    background-color: #ffffff;
+    color: #1f2937;
+    font-size: 0.875rem;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+#toolbar button.theme-chip:hover {
+    background-color: #f9fafb;
+    border-color: #cbd5e1;
+}
+#toolbar button.theme-chip.is-active {
+    border-color: var(--chip-color, #1e293b);
+    background-color: #f8fafc;
+    color: #0f172a;
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
+}
+#toolbar button.theme-chip:focus-visible,
+#toolbar button.swatch-btn:focus-visible,
+#customColorPicker:focus-visible {
+    outline: 2px solid #065f46;
+    outline-offset: 2px;
+}
+
+.theme-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    border: 1px solid rgba(0, 0, 0, 0.14);
+}
+
+.theme-chip-check {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    color: var(--chip-color, #065f46);
+}
+
+#toolbar button.swatch-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    height: auto;
+    padding: 0.5rem 0.7rem;
+    border-radius: 0.75rem;
+    border: 2px solid #e5e7eb;
+    background-color: #ffffff;
+    color: #1f2937;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-align: left;
+    line-height: 1.2;
+}
+#toolbar button.swatch-btn:hover {
+    border-color: #94a3b8;
+    background-color: #f8fafc;
+}
+#toolbar button.swatch-btn.is-selected {
+    border-color: var(--swatch-color, #0f172a);
+    background-color: #f8fafc;
+    box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.1);
+}
+
+#customColorPicker {
+    width: 52px;
+    height: 44px;
+    padding: 2px;
+    border: 1px solid #d1d5db;
+    border-radius: 0.75rem;
+    background-color: #ffffff;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+#customColorPicker::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+#customColorPicker::-webkit-color-swatch {
+    border: none;
+    border-radius: 0.55rem;
+}
+#customColorPicker::-moz-color-swatch {
+    border: none;
+    border-radius: 0.55rem;
+}
+
+@media (max-width: 640px) {
+    #toolbar button.theme-chip {
+        min-height: 42px;
+        padding: 0.45rem 0.75rem;
+        font-size: 0.825rem;
+    }
+    #toolbar button.swatch-btn {
+        min-height: 42px;
+        padding: 0.45rem 0.6rem;
+        font-size: 0.78rem;
     }
 }

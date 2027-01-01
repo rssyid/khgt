@@ -272,6 +272,7 @@ class TestApiEndpoints(unittest.TestCase):
     def test_local_static_serving_and_path_guards(self):
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/styles.css").status_code, 200)
+        self.assertEqual(self.client.get("/theme.js").status_code, 200)
         self.assertEqual(self.client.get("/app.js").status_code, 200)
         self.assertEqual(self.client.get("/back.png").status_code, 200)
         self.assertEqual(self.client.get("/api/tidak-ada").status_code, 404)

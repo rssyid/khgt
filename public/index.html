@@ -9,6 +9,7 @@
     <!-- Library untuk screenshot/copy image -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
     <link rel="stylesheet" href="/styles.css">
+    <script src="/theme.js" defer></script>
     <script src="/app.js" defer></script>
 </head>
 <body>
@@ -50,7 +51,60 @@
         <!-- Divider Line -->
         <div class="h-px bg-gray-100 w-full"></div>
 
-        <!-- Baris 2: Ekspor Gambar (Copy, Save, Share) -->
+        <!-- Baris 2: Pilihan Warna & Template Kalender -->
+        <div id="themeRow" class="flex flex-wrap gap-2.5 items-center w-full">
+            <span class="text-xs text-gray-500 font-bold uppercase tracking-wider whitespace-nowrap">Warna Kalender:</span>
+            <div id="themeList" class="flex flex-wrap gap-2 items-center" role="group" aria-label="Pilihan template warna kalender"></div>
+            <button type="button" id="addThemeBtn" aria-expanded="false" aria-controls="customThemePanel" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-gray-50 hover:bg-gray-100 border border-dashed border-gray-300 text-gray-700 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
+                <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14m-7-7h14"></path></svg>
+                <span id="addThemeBtnLabel">Tambah Warna</span>
+            </button>
+            <button type="button" id="deleteThemeBtn" class="hidden ml-auto flex items-center justify-center gap-1.5 h-11 px-3.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-xl font-bold text-sm whitespace-nowrap">
+                <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                Hapus
+            </button>
+        </div>
+
+        <!-- Panel Inline Tambah Template Warna (Kanvas di bawah tetap terlihat untuk pratinjau langsung) -->
+        <div id="customThemePanel" class="hidden w-full bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col gap-3">
+            <div class="flex flex-col gap-0.5">
+                <h2 class="text-sm font-bold text-gray-800">Tambah Template Warna</h2>
+                <p class="text-xs text-gray-600">Pilih warna di bawah — kalender langsung berubah sebagai pratinjau.</p>
+            </div>
+
+            <div id="customSwatchGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" role="group" aria-label="Pilihan warna standar siap ketuk"></div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                <div class="flex flex-col gap-1.5">
+                    <label for="customColorHex" class="text-xs font-bold text-gray-700">Warna Bebas</label>
+                    <div class="flex items-center gap-2">
+                        <input type="color" id="customColorPicker" value="#0b4f8a" aria-label="Pilih warna bebas">
+                        <input type="text" id="customColorHex" value="#0b4f8a" maxlength="7" inputmode="text" autocomplete="off" aria-label="Kode warna hex" placeholder="#016634" class="h-11 flex-grow px-3 border border-gray-300 bg-white text-gray-800 rounded-xl font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700">
+                    </div>
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <label for="customThemeName" class="text-xs font-bold text-gray-700">Nama Template (opsional)</label>
+                    <input type="text" id="customThemeName" maxlength="20" placeholder="Contoh: Marun, Emas..." autocomplete="off" class="h-11 px-3 border border-gray-300 bg-white text-gray-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700">
+                </div>
+            </div>
+
+            <p id="customColorHint" class="hidden text-xs font-medium text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2" role="status"></p>
+
+            <div class="flex flex-wrap gap-2 justify-end pt-1">
+                <button type="button" id="cancelCustomThemeBtn" class="flex items-center justify-center h-11 px-5 bg-white hover:bg-gray-100 border border-gray-300 text-gray-700 rounded-xl font-bold text-sm whitespace-nowrap">
+                    Batal
+                </button>
+                <button type="button" id="saveCustomThemeBtn" class="flex items-center justify-center gap-2 h-11 px-5 bg-[#065f46] hover:bg-[#047857] text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
+                    <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                    Simpan Template
+                </button>
+            </div>
+        </div>
+
+        <!-- Divider Line -->
+        <div class="h-px bg-gray-100 w-full"></div>
+
+        <!-- Baris 3: Ekspor Gambar (Copy, Save, Share) -->
         <div class="flex flex-wrap gap-2.5 justify-center sm:justify-end items-center w-full">
             <span class="text-xs text-gray-400 font-bold uppercase tracking-wider mr-auto hidden sm:inline-block">Ekspor Gambar:</span>
             <button type="button" id="copyBtn" class="flex items-center justify-center gap-2 h-11 px-5 bg-[#2c2677] hover:bg-[#201b58] text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
@@ -70,13 +124,13 @@
 
     <!-- CANVAS GAMBAR UTAMA -->
     <div class="square-wrapper" id="captureArea">
-        <img src="/back.png" alt="Watermark Background" class="watermark">
+        <img id="canvasWatermark" src="/back.png" alt="Watermark Background" class="watermark">
 
         <!-- Bagian Judul -->
         <div class="relative z-10 flex-none text-center pt-1">
             <h1 class="font-extrabold text-gray-800 uppercase" style="line-height:1.15;">
-                <span class="canvas-title-sub font-semibold text-[#2c2677] mb-0.5">Kalender Hijriah Global Tunggal</span>
-                <span class="canvas-title-acr font-black text-[#2c2677]">(KHGT)</span>
+                <span class="canvas-title-sub font-semibold theme-text-primary mb-0.5">Kalender Hijriah Global Tunggal</span>
+                <span class="canvas-title-acr font-black theme-text-primary">(KHGT)</span>
             </h1>
         </div>
 
@@ -84,17 +138,17 @@
         <div id="canvasDynamicContent" class="relative z-10 flex flex-col flex-grow w-full transition-opacity duration-300 opacity-100">
             <!-- Bagian Hari & Event -->
             <div class="flex-none flex flex-col items-center mt-[clamp(0.5rem,1.5cqw,1rem)]">
-                <h2 id="uiHari" class="day-text font-black text-[#2c2677] uppercase drop-shadow-sm">-</h2>
+                <h2 id="uiHari" class="day-text font-black theme-text-primary uppercase drop-shadow-sm">-</h2>
                 
                 <!-- Wadah Event Dinamis (Muncul jika ada event di database) -->
                 <div id="uiEventWrapper" class="mb-2 hidden">
-                    <span id="uiEventName" class="canvas-event-text block font-semibold tracking-widest text-[#2c2677] px-3 py-0.5 bg-[#b3b6d4]/10 rounded-full"></span>
+                    <span id="uiEventName" class="canvas-event-text block font-semibold tracking-widest theme-badge px-3 py-0.5 rounded-full"></span>
                 </div>
                 
                 <!-- Wadah Kotak Tanggal -->
                 <div class="w-full max-w-[75%] date-rows-gap">
                     <!-- Tanggal Hijriah -->
-                    <div class="bg-[#b3b6d4] date-pill flex items-center shadow-md border border-white/50">
+                    <div class="theme-pill-hijri date-pill flex items-center shadow-md border border-white/50">
                         <div id="uiTglHijri" class="bg-white text-black font-black date-num-box flex items-center justify-center flex-none relative overflow-hidden">-</div>
                         <div class="flex-grow text-center text-white font-bold tracking-[0.15em] uppercase">
                             <span id="uiBulanHijri" class="date-month-text">-</span> <span id="uiTahunHijri" class="opacity-90 date-year-text">-</span>
@@ -102,7 +156,7 @@
                     </div>
 
                     <!-- Tanggal Masehi -->
-                    <div class="bg-[#2c2677] date-pill flex items-center shadow-lg">
+                    <div class="theme-pill-masehi date-pill flex items-center shadow-lg">
                         <div id="uiTglMasehi" class="bg-white text-black font-black date-num-box flex items-center justify-center flex-none relative overflow-hidden">-</div>
                         <div class="flex-grow text-center text-white font-bold tracking-[0.15em] uppercase">
                             <span id="uiBulanMasehi" class="date-month-text">-</span> <span id="uiTahunMasehi" class="opacity-90 date-year-text">-</span>
@@ -131,7 +185,7 @@
                     <div id="sirahCardContent" class="flex flex-col items-center w-full transition-opacity duration-300 opacity-100">
                         <!-- Badge Kategori (Editable) -->
                         <div class="mb-[clamp(0.35rem,1cqw,0.6rem)]">
-                            <span id="uiSirahKategori" contenteditable="true" class="sirah-badge-text bg-[#b3b6d4]/10 text-[#2c2677] rounded-full font-bold tracking-widest uppercase whitespace-nowrap">
+                            <span id="uiSirahKategori" contenteditable="true" class="sirah-badge-text theme-badge rounded-full font-bold tracking-widest uppercase whitespace-nowrap">
                                 Sirah Nabawiyah
                             </span>
                         </div>

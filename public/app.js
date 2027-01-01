@@ -6,6 +6,12 @@ let loadSeq = 0;
 let activeAbortController = null;
 let autoSaveTimeout = null;
 let pendingSaveDateIso = null;
+let themeState = null;
+let watermarkSeq = 0;
+let activeWatermarkPromise = Promise.resolve();
+let isCustomPanelOpen = false;
+let selectedCustomHex = "#0b4f8a";
+let lastAutoFilledSwatchName = "";
 
 const namaBulanMasehi = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -526,7 +532,11 @@ function hideEditingFocusBeforeCapture() {
 }
 
 async function captureCanvasPng() {
+    if (isCustomPanelOpen) {
+        closeCustomThemePanel({ revert: true });
+    }
     hideEditingFocusBeforeCapture();
+    await activeWatermarkPromise;
     const targetElement = document.getElementById("captureArea");
     return htmlToImage.toPng(targetElement, {
         pixelRatio: 2,
@@ -739,8 +749,375 @@ function closeEditingBar() {
     currentEditable = null;
 }
 
+// ============================================================
+// TEMA WARNA KALENDER & TEMPLATE KUSTOM
+// ============================================================
+const THEME_CHECK_ICON = `<svg class="theme-chip-check" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>`;
+
+function applyThemeToCanvas(themeOrPalette) {
+    const captureArea = document.getElementById("captureArea");
+    const watermarkEl = document.getElementById("canvasWatermark");
+    if (!captureArea || !themeOrPalette) return;
+
+    const palette = themeOrPalette.palette || themeOrPalette;
+    captureArea.style.setProperty("--theme-primary", palette.primary);
+    captureArea.style.setProperty("--theme-border", palette.border);
+    captureArea.style.setProperty("--theme-secondary", palette.secondary);
+    captureArea.style.setProperty("--theme-tint-bg", palette.tintBg);
+    captureArea.style.setProperty("--theme-card-border", palette.cardBorder);
+    captureArea.style.setProperty("--theme-focus-outline", palette.focusOutline);
+
+    if (!watermarkEl) {
+        activeWatermarkPromise = Promise.resolve();
+        return;
+    }
+
+    watermarkSeq += 1;
+    const mySeq = watermarkSeq;
+
+    if (themeOrPalette.useOriginalWatermark) {
+        watermarkEl.src = "/back.png";
+        activeWatermarkPromise = Promise.resolve();
+        return;
+    }
+
+    if (window.KHGTTheme && typeof window.KHGTTheme.recolorWatermarkDataUrl === "function") {
+        activeWatermarkPromise = window.KHGTTheme.recolorWatermarkDataUrl(palette.primary, "/back.png")
+            .then((dataUrl) => {
+                if (mySeq === watermarkSeq && watermarkEl) {
+                    watermarkEl.src = dataUrl;
+                }
+            })
+            .catch((err) => {
+                console.warn("Gagal mewarnai ulang watermark:", err);
+            });
+    } else {
+        activeWatermarkPromise = Promise.resolve();
+    }
+}
+
+function renderThemeControls() {
+    if (!window.KHGTTheme || !themeState) return;
+    const listEl = document.getElementById("themeList");
+    const addBtn = document.getElementById("addThemeBtn");
+    const addBtnLabel = document.getElementById("addThemeBtnLabel");
+    const deleteBtn = document.getElementById("deleteThemeBtn");
+    if (!listEl) return;
+
+    const allThemes = window.KHGTTheme.getAllThemes(themeState);
+    const activeTheme = window.KHGTTheme.getActiveTheme(themeState);
+    listEl.innerHTML = "";
+
+    allThemes.forEach((theme) => {
+        const isActive = theme.id === activeTheme.id;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = isActive ? "theme-chip is-active" : "theme-chip";
+        btn.style.setProperty("--chip-color", theme.palette.primary);
+        btn.setAttribute("aria-pressed", String(isActive));
+        btn.title = `Pakai warna ${theme.name}`;
+
+        const dot = document.createElement("span");
+        dot.className = "theme-dot";
+        dot.style.backgroundColor = theme.palette.primary;
+        btn.appendChild(dot);
+
+        const label = document.createElement("span");
+        label.textContent = theme.name;
+        btn.appendChild(label);
+
+        if (isActive) {
+            btn.insertAdjacentHTML("beforeend", THEME_CHECK_ICON);
+        }
+
+        btn.addEventListener("click", () => {
+            if (isCustomPanelOpen) {
+                closeCustomThemePanel({ revert: false });
+            }
+            themeState = { ...themeState, activeId: theme.id };
+            window.KHGTTheme.saveThemeState(themeState);
+            applyThemeToCanvas(theme);
+            renderThemeControls();
+            showToast(`Warna kalender diganti ke ${theme.name}`);
+        });
+
+        listEl.appendChild(btn);
+    });
+
+    if (deleteBtn) {
+        if (activeTheme && !activeTheme.builtin) {
+            deleteBtn.classList.remove("hidden");
+        } else {
+            deleteBtn.classList.add("hidden");
+        }
+    }
+
+    if (addBtn) {
+        const atLimit = themeState.customThemes.length >= window.KHGTTheme.MAX_CUSTOM_THEMES;
+        addBtn.disabled = atLimit;
+        addBtn.classList.toggle("opacity-50", atLimit);
+        addBtn.title = atLimit
+            ? "Sudah mencapai batas 6 template warna tambahan"
+            : "Tambah template warna baru";
+        if (addBtnLabel) {
+            addBtnLabel.textContent = atLimit ? "Maks. 6 Warna" : "Tambah Warna";
+        }
+    }
+}
+
+function updateSwatchSelection(normalizedHex) {
+    document.querySelectorAll("#customSwatchGrid .swatch-btn").forEach((btn) => {
+        const swatchHex = btn.getAttribute("data-hex");
+        const isSelected = Boolean(normalizedHex && swatchHex === normalizedHex);
+        btn.classList.toggle("is-selected", isSelected);
+        btn.setAttribute("aria-pressed", String(isSelected));
+    });
+}
+
+function renderCuratedSwatches() {
+    if (!window.KHGTTheme) return;
+    const grid = document.getElementById("customSwatchGrid");
+    if (!grid) return;
+    grid.innerHTML = "";
+
+    window.KHGTTheme.CURATED_SWATCHES.forEach((swatch) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "swatch-btn";
+        btn.setAttribute("data-hex", swatch.hex.toLowerCase());
+        btn.setAttribute("aria-pressed", "false");
+        btn.style.setProperty("--swatch-color", swatch.hex);
+
+        const dot = document.createElement("span");
+        dot.className = "theme-dot";
+        dot.style.backgroundColor = swatch.hex;
+        btn.appendChild(dot);
+
+        const label = document.createElement("span");
+        label.textContent = swatch.name;
+        btn.appendChild(label);
+
+        btn.addEventListener("click", () => {
+            selectedCustomHex = swatch.hex.toLowerCase();
+            const picker = document.getElementById("customColorPicker");
+            const hexInput = document.getElementById("customColorHex");
+            const nameInput = document.getElementById("customThemeName");
+            if (picker) picker.value = selectedCustomHex;
+            if (hexInput) hexInput.value = selectedCustomHex;
+            if (nameInput) {
+                const currentName = nameInput.value.trim();
+                if (!currentName || currentName === lastAutoFilledSwatchName) {
+                    nameInput.value = swatch.name;
+                    lastAutoFilledSwatchName = swatch.name;
+                }
+            }
+            previewCustomColor(selectedCustomHex);
+        });
+
+        grid.appendChild(btn);
+    });
+}
+
+function previewCustomColor(rawHex) {
+    if (!window.KHGTTheme) return;
+    const normalized = window.KHGTTheme.normalizeHex(rawHex);
+    const hintEl = document.getElementById("customColorHint");
+    if (!normalized) {
+        updateSwatchSelection(null);
+        return;
+    }
+
+    selectedCustomHex = normalized;
+    const palette = window.KHGTTheme.derivePalette(normalized);
+    applyThemeToCanvas({ useOriginalWatermark: false, palette });
+    updateSwatchSelection(normalized);
+
+    if (hintEl) {
+        if (palette.wasAdjusted) {
+            hintEl.textContent = "Warna terlalu terang sehingga otomatis digelapkan sedikit agar tulisan di kalender tetap jelas terbaca.";
+            hintEl.classList.remove("hidden");
+        } else {
+            hintEl.textContent = "";
+            hintEl.classList.add("hidden");
+        }
+    }
+}
+
+function pickInitialCustomSwatch() {
+    const swatches = window.KHGTTheme.CURATED_SWATCHES;
+    const usedHexes = new Set(
+        window.KHGTTheme.getAllThemes(themeState).map((t) => t.baseHex.toLowerCase())
+    );
+    return swatches.find((s) => !usedHexes.has(s.hex.toLowerCase())) || swatches[0];
+}
+
+function openCustomThemePanel() {
+    if (!window.KHGTTheme || !themeState) return;
+    if (themeState.customThemes.length >= window.KHGTTheme.MAX_CUSTOM_THEMES) {
+        showToast("Batas 6 template tambahan tercapai. Hapus salah satu dulu.", "error");
+        return;
+    }
+
+    const panel = document.getElementById("customThemePanel");
+    const addBtn = document.getElementById("addThemeBtn");
+    const picker = document.getElementById("customColorPicker");
+    const hexInput = document.getElementById("customColorHex");
+    const nameInput = document.getElementById("customThemeName");
+    if (!panel) return;
+
+    const initial = pickInitialCustomSwatch();
+    selectedCustomHex = initial.hex.toLowerCase();
+    lastAutoFilledSwatchName = initial.name;
+
+    if (picker) picker.value = selectedCustomHex;
+    if (hexInput) hexInput.value = selectedCustomHex;
+    if (nameInput) nameInput.value = initial.name;
+
+    panel.classList.remove("hidden");
+    isCustomPanelOpen = true;
+    if (addBtn) addBtn.setAttribute("aria-expanded", "true");
+    previewCustomColor(selectedCustomHex);
+}
+
+function closeCustomThemePanel(options) {
+    const revert = !options || options.revert !== false;
+    const panel = document.getElementById("customThemePanel");
+    const addBtn = document.getElementById("addThemeBtn");
+    const hintEl = document.getElementById("customColorHint");
+    if (panel) panel.classList.add("hidden");
+    if (addBtn) addBtn.setAttribute("aria-expanded", "false");
+    if (hintEl) {
+        hintEl.textContent = "";
+        hintEl.classList.add("hidden");
+    }
+    isCustomPanelOpen = false;
+    lastAutoFilledSwatchName = "";
+
+    if (revert && window.KHGTTheme && themeState) {
+        applyThemeToCanvas(window.KHGTTheme.getActiveTheme(themeState));
+    }
+}
+
+function initThemes() {
+    if (!window.KHGTTheme) return;
+    themeState = window.KHGTTheme.loadThemeState();
+    applyThemeToCanvas(window.KHGTTheme.getActiveTheme(themeState));
+    renderCuratedSwatches();
+    renderThemeControls();
+
+    const addBtn = document.getElementById("addThemeBtn");
+    const deleteBtn = document.getElementById("deleteThemeBtn");
+    const cancelBtn = document.getElementById("cancelCustomThemeBtn");
+    const saveBtn = document.getElementById("saveCustomThemeBtn");
+    const picker = document.getElementById("customColorPicker");
+    const hexInput = document.getElementById("customColorHex");
+    const nameInput = document.getElementById("customThemeName");
+
+    if (addBtn) {
+        addBtn.addEventListener("click", () => {
+            if (isCustomPanelOpen) {
+                closeCustomThemePanel({ revert: true });
+            } else {
+                openCustomThemePanel();
+            }
+        });
+    }
+
+    if (cancelBtn) {
+        cancelBtn.addEventListener("click", () => {
+            closeCustomThemePanel({ revert: true });
+        });
+    }
+
+    if (picker) {
+        picker.addEventListener("input", (e) => {
+            const val = e.target.value;
+            if (hexInput) hexInput.value = val;
+            if (nameInput && nameInput.value.trim() === lastAutoFilledSwatchName) {
+                nameInput.value = "";
+                lastAutoFilledSwatchName = "";
+            }
+            previewCustomColor(val);
+        });
+    }
+
+    if (hexInput) {
+        hexInput.addEventListener("input", (e) => {
+            const norm = window.KHGTTheme.normalizeHex(e.target.value);
+            if (!norm) {
+                updateSwatchSelection(null);
+                return;
+            }
+            if (picker) picker.value = norm;
+            const matchedSwatch = window.KHGTTheme.CURATED_SWATCHES.find(
+                (s) => s.hex.toLowerCase() === norm
+            );
+            if (!matchedSwatch && nameInput && nameInput.value.trim() === lastAutoFilledSwatchName) {
+                nameInput.value = "";
+                lastAutoFilledSwatchName = "";
+            }
+            previewCustomColor(norm);
+        });
+    }
+
+    if (saveBtn) {
+        saveBtn.addEventListener("click", () => {
+            const rawHex = hexInput ? hexInput.value : selectedCustomHex;
+            const normalized = window.KHGTTheme.normalizeHex(rawHex);
+            if (!normalized) {
+                showToast("Kode warna tidak valid, contoh: #016634", "error");
+                if (hexInput) hexInput.focus();
+                return;
+            }
+            const nameVal = nameInput ? nameInput.value : "";
+            const res = window.KHGTTheme.addCustomTheme(themeState, {
+                name: nameVal,
+                baseHex: normalized,
+            });
+            if (!res.ok) {
+                if (res.reason === "limit") {
+                    showToast("Batas 6 template tambahan tercapai.", "error");
+                } else {
+                    showToast("Gagal menyimpan warna. Periksa kode warna.", "error");
+                }
+                return;
+            }
+
+            themeState = res.state;
+            window.KHGTTheme.saveThemeState(themeState);
+            closeCustomThemePanel({ revert: false });
+            applyThemeToCanvas(res.theme);
+            renderThemeControls();
+            showToast(`Template "${res.theme.name}" berhasil disimpan!`);
+        });
+    }
+
+    if (deleteBtn) {
+        deleteBtn.addEventListener("click", () => {
+            const activeTheme = window.KHGTTheme.getActiveTheme(themeState);
+            if (!activeTheme || activeTheme.builtin) return;
+            if (!confirm(`Hapus template warna "${activeTheme.name}"? Kalender akan kembali ke warna Biru.`)) {
+                return;
+            }
+            const res = window.KHGTTheme.deleteCustomTheme(themeState, activeTheme.id);
+            if (!res.ok) return;
+
+            themeState = res.state;
+            window.KHGTTheme.saveThemeState(themeState);
+            const fallbackTheme = window.KHGTTheme.getActiveTheme(themeState);
+            applyThemeToCanvas(fallbackTheme);
+            renderThemeControls();
+            showToast(`Template "${activeTheme.name}" dihapus.`);
+        });
+    }
+}
+
 document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+        if (isCustomPanelOpen) {
+            closeCustomThemePanel({ revert: true });
+            return;
+        }
         const editingBar = document.getElementById("editingBar");
         if (editingBar && !editingBar.classList.contains("hidden")) {
             closeEditingBar();
@@ -765,6 +1142,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("DOMContentLoaded", () => {
+    initThemes();
     loadDateData(currentDate);
 
     // ==========================================
