@@ -1,14 +1,18 @@
 {
+  "id": "/",
   "name": "Kalender Hijriah Global Tunggal (KHGT)",
   "short_name": "KHGT",
   "description": "Kalender Hijriah & Masehi harian dengan Sirah Nabawiyah AI siap dibagikan ke WhatsApp.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#f3f4f6",
   "theme_color": "#2c2677",
   "lang": "id",
+  "dir": "ltr",
+  "categories": ["utilities", "lifestyle", "education"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -23,10 +27,73 @@
       "purpose": "any"
     },
     {
+      "src": "/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icons/icon-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Kalender Hari Ini",
+      "short_name": "Hari Ini",
+      "description": "Buka kalender Hijriah & Masehi untuk hari ini",
+      "url": "/?action=today",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Kalender Besok",
+      "short_name": "Besok",
+      "description": "Siapkan gambar kalender untuk esok hari",
+      "url": "/?action=tomorrow",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Generate Sirah AI",
+      "short_name": "Sirah AI",
+      "description": "Buat ringkasan Sirah Nabawiyah AI untuk hari ini",
+      "url": "/?action=sirah",
+      "icons": [
+        {
+          "src": "/icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshots/mobile-narrow.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Tampilan Kalender Hijriah & Masehi KHGT di ponsel"
+    },
+    {
+      "src": "/screenshots/tablet-wide.png",
+      "sizes": "1440x1200",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Tampilan Kalender KHGT di tablet dan desktop"
     }
   ]
 }

@@ -2,18 +2,20 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Kalender Hijriah Global Tunggal</title>
+    <meta name="description" content="Kalender Hijriah &amp; Masehi harian dengan Sirah Nabawiyah AI siap dibagikan ke WhatsApp.">
     <meta name="theme-color" content="#2c2677">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
     <meta name="apple-mobile-web-app-title" content="KHGT">
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-    <link rel="apple-touch-icon" href="/icons/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:ital,wght@0,700;1,400&display=swap" rel="stylesheet" crossorigin="anonymous">
-    <!-- Library untuk screenshot/copy image -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html-to-image/1.11.11/html-to-image.min.js"></script>
+    <!-- Library lokal untuk screenshot/copy image (bekerja 100% offline) -->
+    <script src="/vendor/html-to-image.min.js" defer></script>
     <link rel="stylesheet" href="/tailwind.css">
     <link rel="stylesheet" href="/styles.css">
     <script src="/theme.js" defer></script>
@@ -21,12 +23,32 @@
 </head>
 <body>
 
+    <!-- BANNER STATUS OFFLINE (Di luar canvas) -->
+    <div id="offlineBanner" role="status" aria-live="polite" class="pwa-banner pwa-banner-offline hidden w-full max-w-[900px] mb-4">
+        <div class="flex items-center gap-2.5 text-sm font-semibold">
+            <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728m-2.829-2.829a5 5 0 000-7.07m-4.243 4.243a1 1 0 111.414 1.414M3 3l18 18"></path></svg>
+            <span id="offlineBannerText">Mode Offline — Kalender tersimpan &amp; ekspor gambar tetap bisa dipakai. AI &amp; sinkronisasi butuh internet.</span>
+        </div>
+    </div>
+
+    <!-- BANNER PEMBARUAN APLIKASI (Service Worker waiting) -->
+    <div id="swUpdateBanner" role="status" aria-live="polite" class="pwa-banner pwa-banner-update hidden w-full max-w-[900px] mb-4">
+        <div class="flex items-center gap-2.5 text-sm font-semibold">
+            <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 014.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            <span>Versi baru aplikasi KHGT sudah siap dipakai.</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button type="button" id="swUpdateDismissBtn" class="pwa-banner-btn pwa-banner-btn-secondary">Nanti</button>
+            <button type="button" id="swUpdateReloadBtn" class="pwa-banner-btn pwa-banner-btn-primary">Muat Ulang</button>
+        </div>
+    </div>
+
     <!-- KONTROL NAVIGASI (Di luar canvas) -->
     <div id="toolbar" class="w-full max-w-[900px] bg-white rounded-2xl shadow-md border border-gray-100 p-4 mb-6 flex flex-col gap-4">
         <!-- Baris 1: Navigasi Tanggal & Tindakan Sirah -->
         <div class="flex flex-wrap gap-3 justify-between items-center w-full">
             <!-- Kelompok Navigasi -->
-            <div id="toolbar-nav" class="flex gap-2 items-center flex-grow sm:flex-grow-0">
+            <div id="toolbar-nav" class="flex flex-wrap gap-2 items-center flex-grow sm:flex-grow-0">
                 <button type="button" id="prevBtn" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-xl font-semibold text-sm shadow-sm">
                     <svg class="w-4 h-4 text-gray-500" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                     Prev
@@ -35,6 +57,9 @@
                 <button type="button" id="nextBtn" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-xl font-semibold text-sm shadow-sm">
                     Next
                     <svg class="w-4 h-4 text-gray-500" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+                </button>
+                <button type="button" id="todayBtn" class="pwa-today-btn hidden flex items-center justify-center h-11 px-3.5 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap" title="Kembali ke tanggal hari ini">
+                    Hari Ini
                 </button>
             </div>
             
@@ -134,6 +159,21 @@
                 <svg class="w-5 h-5 flex-shrink-0 fill-current" aria-hidden="true" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.73-1.45L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.825 1.451 5.436 0 9.86-4.37 9.864-9.799.002-2.623-1.023-5.09-2.885-6.948C16.59 2.007 14.1 1.01 11.477 1.01c-5.447 0-9.875 4.372-9.88 9.802-.001 1.73.473 3.41 1.37 4.908l-.997 3.639 3.754-.975zm13.11-7.147c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/></svg>
                 Share WA
             </button>
+        </div>
+
+        <!-- Panel Panduan Pasang Aplikasi khusus Safari iPhone/iPad -->
+        <div id="iosInstallGuide" role="region" aria-label="Panduan pasang aplikasi di iPhone dan iPad" class="hidden pwa-ios-guide w-full">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex flex-col gap-1.5">
+                    <h2 class="text-sm font-bold text-gray-800">Pasang KHGT di Layar Utama (iPhone / iPad)</h2>
+                    <ol class="pwa-ios-steps text-xs text-gray-600">
+                        <li>Ketuk tombol <strong>Bagikan (Share)</strong> di bilah Safari.</li>
+                        <li>Pilih <strong>&ldquo;Tambahkan ke Layar Utama&rdquo;</strong> (Add to Home Screen).</li>
+                        <li>Ketuk <strong>Tambah</strong> di pojok kanan atas.</li>
+                    </ol>
+                </div>
+                <button type="button" id="iosInstallGuideClose" class="pwa-banner-btn pwa-banner-btn-secondary flex-shrink-0">Tutup</button>
+            </div>
         </div>
     </div>
 

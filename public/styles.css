@@ -5,8 +5,19 @@ body {
     flex-direction: column;
     align-items: center;
     min-height: 100vh;
+    min-height: 100dvh;
     margin: 0;
-    padding: 1rem;
+    padding: max(1rem, env(safe-area-inset-top, 0px))
+        max(1rem, env(safe-area-inset-right, 0px))
+        max(1rem, env(safe-area-inset-bottom, 0px))
+        max(1rem, env(safe-area-inset-left, 0px));
+}
+
+@media (display-mode: standalone) {
+    html,
+    body {
+        overscroll-behavior-y: contain;
+    }
 }
 
 /* ============================================================
@@ -350,4 +361,100 @@ button:disabled {
 }
 #canvasOverflowWarning button:active {
     transform: scale(0.96);
+}
+
+/* ============================================================
+   PWA BANNERS, HARI INI, PANDUAN iOS & SAFE-AREA TOAST
+   ============================================================ */
+#toastContainer {
+    bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+    right: calc(1.25rem + env(safe-area-inset-right, 0px));
+}
+
+.pwa-banner {
+    border-radius: 1rem;
+    padding: 0.75rem 1rem;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.pwa-banner-offline {
+    background-color: #f8fafc;
+    border: 2px solid #cbd5e1;
+    color: #334155;
+}
+
+.pwa-banner-update {
+    background-color: #eef2ff;
+    border: 2px solid #a5b4fc;
+    color: #1e1b4b;
+}
+
+.pwa-banner-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 0.9rem;
+    border-radius: 0.75rem;
+    font-size: 0.875rem;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.pwa-banner-btn:active {
+    transform: scale(0.96);
+}
+
+.pwa-banner-btn-primary {
+    background-color: #2c2677;
+    color: #ffffff;
+    border: 1px solid transparent;
+}
+.pwa-banner-btn-primary:hover {
+    background-color: #201b58;
+}
+
+.pwa-banner-btn-secondary {
+    background-color: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+}
+.pwa-banner-btn-secondary:hover {
+    background-color: #f1f5f9;
+}
+
+.pwa-today-btn {
+    background-color: #eef2ff;
+    color: #2c2677;
+    border: 1px solid #c7d2fe;
+}
+.pwa-today-btn:hover {
+    background-color: #e0e7ff;
+}
+
+.pwa-ios-guide {
+    background-color: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 1rem;
+    padding: 0.9rem 1rem;
+}
+
+.pwa-ios-steps {
+    margin: 0.25rem 0 0;
+    padding-left: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    list-style: decimal;
+}
+
+.pwa-banner.hidden,
+.pwa-today-btn.hidden,
+.pwa-ios-guide.hidden {
+    display: none;
 }

@@ -269,15 +269,42 @@ class TestApiEndpoints(unittest.TestCase):
             self.assertEqual(res_limited.status_code, 429)
             self.assertIsNotNone(res_limited.headers.get("retry-after"))
 
+    def test_get_dates_range(self):
+        res = self.client.get("/api/dates/range?start=2026-12-01&days=10")
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.headers.get("cache-control"), "public, max-age=31536000, immutable")
+        body = res.json()
+        self.assertEqual(body["start"], "2026-12-01")
+        self.assertEqual(body["end"], "2026-12-10")
+        self.assertEqual(len(body["dates"]), 10)
+        self.assertEqual(body["dates"][0]["gregorian_date_iso"], "2026-12-01")
+        self.assertEqual(body["dates"][-1]["gregorian_date_iso"], "2026-12-10")
+
+        self.assertEqual(self.client.get("/api/dates/range?start=invalid&days=10").status_code, 400)
+        self.assertEqual(self.client.get("/api/dates/range?start=2026-12-01&days=0").status_code, 400)
+        self.assertEqual(self.client.get("/api/dates/range?start=2026-12-01&days=91").status_code, 400)
+
     def test_local_static_serving_and_path_guards(self):
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/tailwind.css").status_code, 200)
         self.assertEqual(self.client.get("/styles.css").status_code, 200)
         self.assertEqual(self.client.get("/theme.js").status_code, 200)
         self.assertEqual(self.client.get("/app.js").status_code, 200)
-        self.assertEqual(self.client.get("/manifest.json").status_code, 200)
-        self.assertEqual(self.client.get("/sw.js").status_code, 200)
+        self.assertEqual(self.client.get("/vendor/html-to-image.min.js").status_code, 200)
+
+        res_manifest = self.client.get("/manifest.json")
+        self.assertEqual(res_manifest.status_code, 200)
+        self.assertIn("application/manifest+json", res_manifest.headers.get("content-type", ""))
+        self.assertIn("must-revalidate", res_manifest.headers.get("cache-control", ""))
+
+        res_sw = self.client.get("/sw.js")
+        self.assertEqual(res_sw.status_code, 200)
+        self.assertIn("no-cache", res_sw.headers.get("cache-control", ""))
+        self.assertEqual(res_sw.headers.get("service-worker-allowed"), "/")
+
         self.assertEqual(self.client.get("/icons/icon-192.png").status_code, 200)
+        self.assertEqual(self.client.get("/icons/icon-maskable-192.png").status_code, 200)
+        self.assertEqual(self.client.get("/icons/apple-touch-icon.png").status_code, 200)
         self.assertEqual(self.client.get("/back.png").status_code, 200)
         self.assertEqual(self.client.get("/api/tidak-ada").status_code, 404)
         self.assertEqual(self.client.get("/../requirements.txt").status_code, 404)

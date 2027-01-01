@@ -41,6 +41,25 @@ def get_date_by_iso(date_iso: str) -> dict | None:
         conn.close()
 
 
+def get_dates_in_range(start_iso: str, end_iso: str) -> list[dict]:
+    """Fetch calendar rows in an inclusive ISO date range from local read-only SQLite."""
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT * FROM kalender_harian
+            WHERE gregorian_date_iso BETWEEN ? AND ?
+            ORDER BY gregorian_date_iso ASC
+            """,
+            (start_iso, end_iso),
+        )
+        return [dict(row) for row in cursor.fetchall()]
+    finally:
+        conn.close()
+
+
 def _is_undefined_table_error(exc: Exception) -> bool:
     return getattr(exc, "pgcode", None) == "42P01"
 

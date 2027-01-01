@@ -1,3 +1,4 @@
+import datetime
 import os
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -12,6 +13,7 @@ try:
         fetch_ai_cache,
         fetch_sirah_edit,
         get_date_by_iso,
+        get_dates_in_range,
         save_ai_cache,
         upsert_sirah_edit,
     )
@@ -31,6 +33,7 @@ except ImportError:
         fetch_ai_cache,
         fetch_sirah_edit,
         get_date_by_iso,
+        get_dates_in_range,
         save_ai_cache,
         upsert_sirah_edit,
     )
@@ -94,6 +97,19 @@ def get_by_gregorian(date_iso: str, response: Response):
         raise HTTPException(status_code=404, detail="Data tanggal tidak ditemukan")
     response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return row
+
+
+@app.get("/api/dates/range")
+def get_dates_range(start: str, response: Response, days: int = 60):
+    """Fetch up to 90 consecutive calendar days in one request for offline PWA precaching."""
+    start_clean = validate_iso_date(start)
+    if days < 1 or days > 90:
+        raise HTTPException(status_code=400, detail="Parameter days harus antara 1 sampai 90")
+    start_dt = datetime.date.fromisoformat(start_clean)
+    end_iso = (start_dt + datetime.timedelta(days=days - 1)).isoformat()
+    rows = get_dates_in_range(start_clean, end_iso)
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    return {"start": start_clean, "end": end_iso, "dates": rows}
 
 
 @app.post("/api/sirah-simpan")
@@ -232,5 +248,20 @@ def serve_local_static(file_path: str):
         raise HTTPException(status_code=404, detail="Not Found")
 
     if os.path.isfile(target_path):
+        if file_path == "sw.js":
+            return FileResponse(
+                target_path,
+                media_type="application/javascript; charset=utf-8",
+                headers={
+                    "Cache-Control": "no-cache, no-store, must-revalidate",
+                    "Service-Worker-Allowed": "/",
+                },
+            )
+        if file_path == "manifest.json":
+            return FileResponse(
+                target_path,
+                media_type="application/manifest+json; charset=utf-8",
+                headers={"Cache-Control": "public, max-age=0, must-revalidate"},
+            )
         return FileResponse(target_path)
     raise HTTPException(status_code=404, detail="Not Found")

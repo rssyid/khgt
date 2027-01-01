@@ -14,6 +14,11 @@ let selectedCustomHex = "#0b4f8a";
 let lastAutoFilledSwatchName = "";
 let overflowRafId = null;
 let deferredInstallPrompt = null;
+let swRegistration = null;
+let waitingServiceWorker = null;
+let isRefreshingForSwUpdate = false;
+let isSyncingDrafts = false;
+let lastKnownTodayIso = formatDateISO(currentDate);
 
 const namaBulanMasehi = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -21,6 +26,8 @@ const namaBulanMasehi = [
 ];
 
 const LOCAL_CACHE_PREFIX = "khgt:sirah:v1:";
+const DATE_CACHE_NAME = "khgt-dates-v1";
+const PREFETCH_STAMP_KEY = "khgt:dates-prefetched:v1";
 const FIELD_ELEMENT_MAP = {
     kategori: "uiSirahKategori",
     judul: "uiSirahJudul",
@@ -393,6 +400,7 @@ async function loadDateData(dateObj) {
 
     activeDateIso = dateIso;
     document.getElementById("datePicker").value = dateIso;
+    updateTodayButtonVisibility();
 
     // Pastikan skeleton sembunyi dan kartu sirah tampil
     document.getElementById("sirahSkeleton").classList.add("hidden");
@@ -401,10 +409,14 @@ async function loadDateData(dateObj) {
 
     try {
         const response = await fetch(`/api/date/${encodeURIComponent(dateIso)}`, { signal });
-        if (mySeq !== loadSeq) return;
-        if (!response.ok) throw new Error("Data tidak tersedia");
+        if (mySeq !== loadSeq) return false;
+        if (!response.ok) {
+            const err = new Error("Data tidak tersedia");
+            err.isOffline = response.status === 503 || !navigator.onLine;
+            throw err;
+        }
         const data = await response.json();
-        if (mySeq !== loadSeq) return;
+        if (mySeq !== loadSeq) return false;
 
         // Tampilkan tanggal seketika
         document.getElementById("uiHari").innerText = data.weekday_name_id;
@@ -437,51 +449,54 @@ async function loadDateData(dateObj) {
             applyDefaultSirahView();
         }
 
-        // Sinkronkan dengan Neon DB di background
-        fetch(`/api/sirah-simpan?date=${encodeURIComponent(dateIso)}`, { signal })
-            .then(async (res) => {
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                return res.json();
-            })
-            .then((saveJson) => {
-                if (mySeq !== loadSeq) return;
+        // Sinkronkan dengan Neon DB di background saat online
+        if (navigator.onLine) {
+            fetch(`/api/sirah-simpan?date=${encodeURIComponent(dateIso)}`, { signal })
+                .then(async (res) => {
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    return res.json();
+                })
+                .then((saveJson) => {
+                    if (mySeq !== loadSeq) return;
 
-                // Jangan timpa draft lokal yang belum tersinkronisasi ke server
-                const latestLocal = readLocalSirah(dateIso);
-                if (latestLocal && latestLocal.synced === false) {
-                    setSaveButtonState("retry");
-                    return;
-                }
-
-                if (saveJson && saveJson.exists) {
-                    const normalized = {
-                        kategori: saveJson.kategori || DEFAULT_SIRAH_KATEGORI,
-                        judul: saveJson.judul || DEFAULT_SIRAH_JUDUL,
-                        konten_html: sanitizeHtml(saveJson.konten_html || ""),
-                        sumber: saveJson.sumber || "",
-                        url_sumber: sanitizeUrl(saveJson.url_sumber || ""),
-                        font_sizes: sanitizeFontSizes(saveJson.font_sizes || {}),
-                        synced: true,
-                        updated_at: Date.now()
-                    };
-                    applySirahDataToView(normalized);
-                    writeLocalSirah(dateIso, normalized);
-                    setSaveButtonState("idle");
-                } else {
-                    if (latestLocal && latestLocal.synced === true) {
-                        removeLocalSirah(dateIso);
+                    // Jangan timpa draft lokal yang belum tersinkronisasi ke server
+                    const latestLocal = readLocalSirah(dateIso);
+                    if (latestLocal && latestLocal.synced === false) {
+                        setSaveButtonState("retry");
+                        return;
                     }
-                    applyDefaultSirahView();
-                }
-            })
-            .catch((e) => {
-                if (e && e.name === "AbortError") return;
-                console.warn("Background sirah fetch error:", e);
-            });
+
+                    if (saveJson && saveJson.exists) {
+                        const normalized = {
+                            kategori: saveJson.kategori || DEFAULT_SIRAH_KATEGORI,
+                            judul: saveJson.judul || DEFAULT_SIRAH_JUDUL,
+                            konten_html: sanitizeHtml(saveJson.konten_html || ""),
+                            sumber: saveJson.sumber || "",
+                            url_sumber: sanitizeUrl(saveJson.url_sumber || ""),
+                            font_sizes: sanitizeFontSizes(saveJson.font_sizes || {}),
+                            synced: true,
+                            updated_at: Date.now()
+                        };
+                        applySirahDataToView(normalized);
+                        writeLocalSirah(dateIso, normalized);
+                        setSaveButtonState("idle");
+                    } else {
+                        if (latestLocal && latestLocal.synced === true) {
+                            removeLocalSirah(dateIso);
+                        }
+                        applyDefaultSirahView();
+                    }
+                })
+                .catch((e) => {
+                    if (e && e.name === "AbortError") return;
+                    console.warn("Background sirah fetch error:", e);
+                });
+        }
+        return true;
 
     } catch (error) {
-        if (error && error.name === "AbortError") return;
-        if (mySeq !== loadSeq) return;
+        if (error && error.name === "AbortError") return false;
+        if (mySeq !== loadSeq) return false;
 
         console.warn("Data tanggal tidak ditemukan di database:", dateIso);
         document.getElementById("uiHari").innerText = "-";
@@ -493,6 +508,11 @@ async function loadDateData(dateObj) {
         document.getElementById("uiTahunMasehi").innerText = "-";
         document.getElementById("uiEventWrapper").classList.add("hidden");
         applyDefaultSirahView();
+
+        if ((error && error.isOffline) || !navigator.onLine) {
+            showToast("Mode offline: tanggal ini belum tersimpan di perangkat.", "info");
+        }
+        return false;
     }
 }
 
@@ -523,6 +543,11 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
     const btn = document.getElementById("aiBtn");
     const cekSumberBtn = document.getElementById("cekSumberBtn");
     if (btn.disabled) return;
+
+    if (!navigator.onLine) {
+        showToast("Butuh koneksi internet untuk membuat Sirah AI.", "error");
+        return;
+    }
 
     const bulan = document.getElementById("uiBulanHijri").innerText.trim();
     const tanggal = document.getElementById("uiTglHijri").innerText.trim();
@@ -779,6 +804,15 @@ async function saveTeks(targetDateIso, payload) {
         synced: false,
         updated_at: Date.now()
     });
+    updateOfflineBanner();
+
+    if (!navigator.onLine) {
+        if (dateIso === activeDateIso) {
+            setSaveButtonState("retry");
+        }
+        showToast("Catatan disimpan di perangkat. Akan otomatis disinkronkan saat online.", "info");
+        return;
+    }
 
     if (dateIso === activeDateIso) {
         setSaveButtonState("saving");
@@ -799,6 +833,7 @@ async function saveTeks(targetDateIso, payload) {
             synced: true,
             updated_at: Date.now()
         });
+        updateOfflineBanner();
 
         if (dateIso === activeDateIso) {
             setSaveButtonState("idle");
@@ -809,6 +844,7 @@ async function saveTeks(targetDateIso, payload) {
         if (dateIso === activeDateIso) {
             setSaveButtonState("retry");
         }
+        updateOfflineBanner();
         showToast("❌ Gagal simpan ke server (draft aman di browser). Klik Simpan untuk coba lagi.", "error");
     }
 }
@@ -1253,6 +1289,11 @@ document.addEventListener("keydown", (e) => {
             closeCustomThemePanel({ revert: true });
             return;
         }
+        const iosGuide = document.getElementById("iosInstallGuide");
+        if (iosGuide && !iosGuide.classList.contains("hidden")) {
+            iosGuide.classList.add("hidden");
+            return;
+        }
         const editingBar = document.getElementById("editingBar");
         if (editingBar && !editingBar.classList.contains("hidden")) {
             closeEditingBar();
@@ -1276,11 +1317,331 @@ document.addEventListener("keydown", (e) => {
     }
 });
 
+// ============================================================
+// PWA: OFFLINE STATUS, AUTO-SYNC, PREFETCH, UPDATE & INSTALL
+// ============================================================
+function isStandalonePwa() {
+    const mediaMatch = typeof window.matchMedia === "function" &&
+        window.matchMedia("(display-mode: standalone)").matches;
+    return Boolean(mediaMatch || window.navigator.standalone === true);
+}
+
+function isIosSafari() {
+    const ua = navigator.userAgent || "";
+    const isIosDevice = /iPhone|iPad|iPod/i.test(ua) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isOtherIosBrowser = /CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua);
+    const isSafariEngine = /Safari/i.test(ua);
+    return isIosDevice && isSafariEngine && !isOtherIosBrowser;
+}
+
+function updateTodayButtonVisibility() {
+    const todayBtn = document.getElementById("todayBtn");
+    if (!todayBtn) return;
+    const isToday = activeDateIso === formatDateISO(new Date());
+    todayBtn.classList.toggle("hidden", isToday);
+}
+
+function getPendingLocalDrafts() {
+    const drafts = [];
+    try {
+        for (let i = 0; i < localStorage.length; i += 1) {
+            const key = localStorage.key(i);
+            if (!key || !key.startsWith(LOCAL_CACHE_PREFIX)) continue;
+            const dateIso = key.slice(LOCAL_CACHE_PREFIX.length);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateIso)) continue;
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.synced === false) {
+                drafts.push({ dateIso, record: parsed });
+            }
+        }
+    } catch (_) {
+        // Abaikan jika storage diblokir
+    }
+    return drafts;
+}
+
+function updateOfflineBanner() {
+    const banner = document.getElementById("offlineBanner");
+    const textEl = document.getElementById("offlineBannerText");
+    if (!banner) return;
+
+    if (navigator.onLine) {
+        banner.classList.add("hidden");
+        return;
+    }
+
+    const pendingCount = getPendingLocalDrafts().length;
+    if (textEl) {
+        if (pendingCount > 0) {
+            textEl.textContent = `Mode Offline — ${pendingCount} catatan tersimpan di perangkat & akan otomatis disinkronkan saat online.`;
+        } else {
+            textEl.textContent = "Mode Offline — Kalender tersimpan & ekspor gambar tetap bisa dipakai. AI & sinkronisasi butuh internet.";
+        }
+    }
+    banner.classList.remove("hidden");
+}
+
+async function syncPendingDrafts(options) {
+    if (isSyncingDrafts || !navigator.onLine) return;
+    const silent = Boolean(options && options.silent);
+    const pending = getPendingLocalDrafts();
+    if (pending.length === 0) return;
+
+    isSyncingDrafts = true;
+    let syncedCount = 0;
+
+    try {
+        for (const item of pending) {
+            if (!navigator.onLine) break;
+            const payload = {
+                date_iso: item.dateIso,
+                kategori: item.record.kategori || DEFAULT_SIRAH_KATEGORI,
+                judul: item.record.judul || "",
+                konten_html: sanitizeHtml(item.record.konten_html || ""),
+                sumber: item.record.sumber || "",
+                url_sumber: sanitizeUrl(item.record.url_sumber || ""),
+                font_sizes: sanitizeFontSizes(item.record.font_sizes || {})
+            };
+
+            try {
+                const res = await fetch("/api/sirah-simpan", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+                if (!res.ok) continue;
+
+                writeLocalSirah(item.dateIso, {
+                    ...payload,
+                    synced: true,
+                    updated_at: Date.now()
+                });
+                syncedCount += 1;
+
+                if (item.dateIso === activeDateIso) {
+                    setSaveButtonState("idle");
+                }
+            } catch (_) {
+                // Hentikan bila jaringan kembali putus di tengah sinkronisasi
+                break;
+            }
+        }
+
+        if (syncedCount > 0 && (!silent || syncedCount > 0)) {
+            const label = syncedCount === 1
+                ? "☁️ 1 catatan offline berhasil disinkronkan!"
+                : `☁️ ${syncedCount} catatan offline berhasil disinkronkan!`;
+            showToast(label);
+        }
+    } finally {
+        isSyncingDrafts = false;
+        updateOfflineBanner();
+    }
+}
+
+function flushPendingAutoSaveOnLeave() {
+    if (!autoSaveTimeout || !pendingSaveDateIso) return;
+
+    clearTimeout(autoSaveTimeout);
+    autoSaveTimeout = null;
+    const targetDate = pendingSaveDateIso;
+    pendingSaveDateIso = null;
+
+    const payload = readCurrentDomPayload(targetDate);
+    writeLocalSirah(targetDate, {
+        ...payload,
+        synced: false,
+        updated_at: Date.now()
+    });
+
+    if (!navigator.onLine) return;
+
+    try {
+        fetch("/api/sirah-simpan", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            keepalive: true
+        })
+            .then((res) => {
+                if (res && res.ok) {
+                    writeLocalSirah(targetDate, {
+                        ...payload,
+                        synced: true,
+                        updated_at: Date.now()
+                    });
+                }
+            })
+            .catch(() => {
+                // Draft tetap aman di localStorage untuk disinkronkan nanti
+            });
+    } catch (_) {
+        // Draft tetap aman di localStorage
+    }
+}
+
+async function prefetchOfflineDateWindow() {
+    if (!navigator.onLine || typeof caches === "undefined") return;
+
+    const todayIso = formatDateISO(new Date());
+    try {
+        if (localStorage.getItem(PREFETCH_STAMP_KEY) === todayIso) {
+            return;
+        }
+    } catch (_) {
+        // Lanjutkan prefetch meski localStorage tidak tersedia
+    }
+
+    const startDate = new Date();
+    startDate.setDate(startDate.getDate() - 7);
+    const startIso = formatDateISO(startDate);
+
+    try {
+        const res = await fetch(`/api/dates/range?start=${encodeURIComponent(startIso)}&days=68`);
+        if (!res.ok) return;
+        const body = await res.json();
+        if (!body || !Array.isArray(body.dates) || body.dates.length === 0) return;
+
+        const cache = await caches.open(DATE_CACHE_NAME);
+        await Promise.all(
+            body.dates.map((row) => {
+                if (!row || !row.gregorian_date_iso) return Promise.resolve();
+                const dateUrl = `/api/date/${encodeURIComponent(row.gregorian_date_iso)}`;
+                const response = new Response(JSON.stringify(row), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json; charset=utf-8" }
+                });
+                return cache.put(dateUrl, response);
+            })
+        );
+
+        try {
+            localStorage.setItem(PREFETCH_STAMP_KEY, todayIso);
+        } catch (_) {
+            // Abaikan error storage
+        }
+    } catch (err) {
+        console.warn("Prefetch tanggal offline dilewati:", err);
+    }
+}
+
+function scheduleOfflinePrefetch() {
+    if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(() => {
+            prefetchOfflineDateWindow();
+        }, { timeout: 3000 });
+    } else {
+        setTimeout(() => {
+            prefetchOfflineDateWindow();
+        }, 1200);
+    }
+}
+
+function showSwUpdateBanner(worker) {
+    if (!worker) return;
+    waitingServiceWorker = worker;
+    const banner = document.getElementById("swUpdateBanner");
+    if (banner) {
+        banner.classList.remove("hidden");
+    }
+}
+
+function handleDayRolloverOnResume() {
+    const newTodayIso = formatDateISO(new Date());
+    if (newTodayIso === lastKnownTodayIso) return;
+
+    const wasViewingOldToday = activeDateIso === lastKnownTodayIso;
+    const isEditing = Boolean(currentEditable || autoSaveTimeout);
+    lastKnownTodayIso = newTodayIso;
+
+    if (wasViewingOldToday && !isEditing) {
+        currentDate = new Date();
+        loadDateData(currentDate);
+        showToast("📅 Hari telah berganti — menampilkan kalender hari ini.");
+    } else {
+        updateTodayButtonVisibility();
+    }
+
+    scheduleOfflinePrefetch();
+}
+
+function resolveInitialRouteParams() {
+    const params = new URLSearchParams(window.location.search);
+    const dateParam = params.get("date");
+    const actionParam = (params.get("action") || "").trim().toLowerCase();
+
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+        const parsed = parseISODate(dateParam);
+        if (!Number.isNaN(parsed.getTime()) && formatDateISO(parsed) === dateParam) {
+            currentDate = parsed;
+        }
+    } else if (actionParam === "tomorrow") {
+        currentDate = new Date();
+        currentDate.setDate(currentDate.getDate() + 1);
+    } else if (actionParam === "today" || actionParam === "sirah") {
+        currentDate = new Date();
+    }
+
+    if (actionParam && window.history && typeof window.history.replaceState === "function") {
+        params.delete("action");
+        const remaining = params.toString();
+        const cleanUrl = remaining ? `${window.location.pathname}?${remaining}` : window.location.pathname;
+        window.history.replaceState({}, "", cleanUrl);
+    }
+
+    return { triggerSirah: actionParam === "sirah" };
+}
+
 function initPwa() {
+    const updateReloadBtn = document.getElementById("swUpdateReloadBtn");
+    const updateDismissBtn = document.getElementById("swUpdateDismissBtn");
+    const updateBanner = document.getElementById("swUpdateBanner");
+
+    if (updateReloadBtn) {
+        updateReloadBtn.addEventListener("click", () => {
+            flushPendingAutoSaveOnLeave();
+            if (waitingServiceWorker) {
+                waitingServiceWorker.postMessage({ type: "SKIP_WAITING" });
+            } else {
+                window.location.reload();
+            }
+        });
+    }
+
+    if (updateDismissBtn && updateBanner) {
+        updateDismissBtn.addEventListener("click", () => {
+            updateBanner.classList.add("hidden");
+        });
+    }
+
     if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (isRefreshingForSwUpdate) return;
+            isRefreshingForSwUpdate = true;
+            window.location.reload();
+        });
+
         window.addEventListener("load", () => {
             navigator.serviceWorker
                 .register("/sw.js", { updateViaCache: "none" })
+                .then((reg) => {
+                    swRegistration = reg;
+                    if (reg.waiting && navigator.serviceWorker.controller) {
+                        showSwUpdateBanner(reg.waiting);
+                    }
+                    reg.addEventListener("updatefound", () => {
+                        const newWorker = reg.installing;
+                        if (!newWorker) return;
+                        newWorker.addEventListener("statechange", () => {
+                            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                                showSwUpdateBanner(newWorker);
+                            }
+                        });
+                    });
+                })
                 .catch((err) => {
                     console.warn("Registrasi Service Worker gagal:", err);
                 });
@@ -1288,23 +1649,41 @@ function initPwa() {
     }
 
     const installBtn = document.getElementById("installAppBtn");
+    const iosGuide = document.getElementById("iosInstallGuide");
+    const iosGuideClose = document.getElementById("iosInstallGuideClose");
+    const standalone = isStandalonePwa();
+
+    if (iosGuideClose && iosGuide) {
+        iosGuideClose.addEventListener("click", () => {
+            iosGuide.classList.add("hidden");
+        });
+    }
+
+    if (!standalone && isIosSafari() && installBtn) {
+        installBtn.classList.remove("hidden");
+    }
+
     window.addEventListener("beforeinstallprompt", (e) => {
         e.preventDefault();
+        if (isStandalonePwa()) return;
         deferredInstallPrompt = e;
         if (installBtn) installBtn.classList.remove("hidden");
     });
 
     if (installBtn) {
         installBtn.addEventListener("click", async () => {
-            if (!deferredInstallPrompt) return;
-            deferredInstallPrompt.prompt();
-            try {
-                const choice = await deferredInstallPrompt.userChoice;
-                if (choice && choice.outcome === "accepted") {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                try {
+                    await deferredInstallPrompt.userChoice;
+                } finally {
+                    deferredInstallPrompt = null;
                     installBtn.classList.add("hidden");
                 }
-            } finally {
-                deferredInstallPrompt = null;
+                return;
+            }
+            if (!isStandalonePwa() && isIosSafari() && iosGuide) {
+                iosGuide.classList.toggle("hidden");
             }
         });
     }
@@ -1312,8 +1691,38 @@ function initPwa() {
     window.addEventListener("appinstalled", () => {
         deferredInstallPrompt = null;
         if (installBtn) installBtn.classList.add("hidden");
+        if (iosGuide) iosGuide.classList.add("hidden");
         showToast("Aplikasi KHGT berhasil dipasang!");
     });
+
+    updateOfflineBanner();
+
+    window.addEventListener("offline", () => {
+        updateOfflineBanner();
+    });
+
+    window.addEventListener("online", () => {
+        updateOfflineBanner();
+        showToast("🌐 Koneksi kembali aktif.");
+        syncPendingDrafts();
+        scheduleOfflinePrefetch();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "hidden") {
+            flushPendingAutoSaveOnLeave();
+        } else if (document.visibilityState === "visible") {
+            handleDayRolloverOnResume();
+            if (swRegistration && navigator.onLine) {
+                swRegistration.update().catch(() => {});
+            }
+            if (navigator.onLine) {
+                syncPendingDrafts({ silent: true });
+            }
+        }
+    });
+
+    window.addEventListener("pagehide", flushPendingAutoSaveOnLeave);
 }
 
 function updateFormatButtonStates() {
@@ -1347,7 +1756,25 @@ function syncEditingBarViewport() {
 window.addEventListener("DOMContentLoaded", () => {
     initThemes();
     initPwa();
-    loadDateData(currentDate);
+
+    const todayBtn = document.getElementById("todayBtn");
+    if (todayBtn) {
+        todayBtn.addEventListener("click", () => {
+            currentDate = new Date();
+            loadDateData(currentDate);
+        });
+    }
+
+    const { triggerSirah } = resolveInitialRouteParams();
+    loadDateData(currentDate).then((loaded) => {
+        if (triggerSirah && loaded) {
+            const aiBtn = document.getElementById("aiBtn");
+            if (aiBtn) aiBtn.click();
+        }
+    });
+
+    syncPendingDrafts({ silent: true });
+    scheduleOfflinePrefetch();
 
     const autoFitBtn = document.getElementById("autoFitTextBtn");
     if (autoFitBtn) {
