@@ -181,9 +181,10 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
     }
 
     const sw = fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf8");
-    assert.ok(sw.includes('"khgt-shell-v4"'), "sw.js should bump shell cache to v4");
+    assert.ok(sw.includes('"khgt-shell-v5"'), "sw.js should bump shell cache to v5");
     assert.ok(sw.includes("isImmutableShellAsset"), "sw.js should serve immutable assets cache-first");
     assert.ok(sw.includes("res && res.ok"), "sw.js should only accept ok network responses before caching/returning");
+    assert.ok(sw.includes('cache: "reload"'), "sw.js install precache should bypass stale HTTP cache");
 
     const css = fs.readFileSync(path.join(PUBLIC_DIR, "styles.css"), "utf8");
     for (const rule of [
@@ -212,6 +213,10 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
         "insertPlainTextAtCursor",
         "applyFieldFontSize",
         "debounceWatermark",
+        "trackInstallingWorker",
+        "inspectSwRegistration",
+        "checkForSwUpdate",
+        "dismissedSwWorker",
     ]) {
         assert.ok(appJs.includes(token), `app.js missing audit fix token: ${token}`);
     }

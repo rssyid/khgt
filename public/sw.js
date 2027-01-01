@@ -1,4 +1,4 @@
-const SHELL_CACHE = "khgt-shell-v4";
+const SHELL_CACHE = "khgt-shell-v5";
 const DATE_CACHE = "khgt-dates-v1";
 const FONT_CACHE = "khgt-fonts-v1";
 const NAV_TIMEOUT_MS = 2500;
@@ -25,7 +25,9 @@ self.addEventListener("install", (event) => {
     event.waitUntil(
         caches
             .open(SHELL_CACHE)
-            .then((cache) => cache.addAll(APP_SHELL_URLS))
+            .then((cache) =>
+                cache.addAll(APP_SHELL_URLS.map((url) => new Request(url, { cache: "reload" })))
+            )
     );
 });
 

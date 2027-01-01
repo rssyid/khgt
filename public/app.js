@@ -16,6 +16,9 @@ let overflowRafId = null;
 let deferredInstallPrompt = null;
 let swRegistration = null;
 let waitingServiceWorker = null;
+let dismissedSwWorker = null;
+let lastSwUpdateCheckAt = 0;
+const trackedInstallingWorkers = new WeakSet();
 let isRefreshingForSwUpdate = false;
 let isSyncingDrafts = false;
 let lastKnownTodayIso = formatDateISO(currentDate);
@@ -1817,12 +1820,54 @@ function scheduleOfflinePrefetch() {
 }
 
 function showSwUpdateBanner(worker) {
-    if (!worker) return;
+    if (!worker || worker === dismissedSwWorker) return;
     waitingServiceWorker = worker;
     const banner = document.getElementById("swUpdateBanner");
     if (banner) {
         banner.classList.remove("hidden");
     }
+}
+
+function trackInstallingWorker(worker) {
+    if (!worker || trackedInstallingWorkers.has(worker)) return;
+    trackedInstallingWorkers.add(worker);
+    if (worker.state === "installed" && navigator.serviceWorker.controller) {
+        showSwUpdateBanner(worker);
+        return;
+    }
+    worker.addEventListener("statechange", () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller) {
+            showSwUpdateBanner(worker);
+        }
+    });
+}
+
+function inspectSwRegistration(reg) {
+    if (!reg) return;
+    if (reg.waiting && navigator.serviceWorker.controller) {
+        showSwUpdateBanner(reg.waiting);
+    }
+    if (reg.installing) {
+        trackInstallingWorker(reg.installing);
+    }
+}
+
+function checkForSwUpdate(options) {
+    if (!swRegistration) return;
+    inspectSwRegistration(swRegistration);
+    if (!navigator.onLine) return;
+
+    const now = Date.now();
+    const force = Boolean(options && options.force);
+    if (!force && now - lastSwUpdateCheckAt < 30000) return;
+    lastSwUpdateCheckAt = now;
+
+    swRegistration
+        .update()
+        .then(() => {
+            inspectSwRegistration(swRegistration);
+        })
+        .catch(() => {});
 }
 
 function handleDayRolloverOnResume() {
@@ -1878,10 +1923,19 @@ function initPwa() {
 
     if (updateReloadBtn) {
         updateReloadBtn.addEventListener("click", () => {
+            updateReloadBtn.disabled = true;
+            updateReloadBtn.textContent = "Memuat ulang...";
             flushPendingAutoSaveOnLeave();
-            if (waitingServiceWorker) {
+            if (waitingServiceWorker && waitingServiceWorker.state !== "redundant") {
                 waitingServiceWorker.postMessage({ type: "SKIP_WAITING" });
+                setTimeout(() => {
+                    if (!isRefreshingForSwUpdate) {
+                        isRefreshingForSwUpdate = true;
+                        window.location.reload();
+                    }
+                }, 1500);
             } else {
+                isRefreshingForSwUpdate = true;
                 window.location.reload();
             }
         });
@@ -1889,6 +1943,7 @@ function initPwa() {
 
     if (updateDismissBtn && updateBanner) {
         updateDismissBtn.addEventListener("click", () => {
+            dismissedSwWorker = waitingServiceWorker;
             updateBanner.classList.add("hidden");
         });
     }
@@ -1900,28 +1955,25 @@ function initPwa() {
             window.location.reload();
         });
 
-        window.addEventListener("load", () => {
-            navigator.serviceWorker
-                .register("/sw.js", { updateViaCache: "none" })
-                .then((reg) => {
-                    swRegistration = reg;
-                    if (reg.waiting && navigator.serviceWorker.controller) {
-                        showSwUpdateBanner(reg.waiting);
-                    }
-                    reg.addEventListener("updatefound", () => {
-                        const newWorker = reg.installing;
-                        if (!newWorker) return;
-                        newWorker.addEventListener("statechange", () => {
-                            if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
-                                showSwUpdateBanner(newWorker);
-                            }
-                        });
-                    });
-                })
-                .catch((err) => {
-                    console.warn("Registrasi Service Worker gagal:", err);
+        navigator.serviceWorker
+            .register("/sw.js", { updateViaCache: "none" })
+            .then((reg) => {
+                swRegistration = reg;
+                reg.addEventListener("updatefound", () => {
+                    trackInstallingWorker(reg.installing);
                 });
-        });
+                inspectSwRegistration(reg);
+                checkForSwUpdate({ force: true });
+            })
+            .catch((err) => {
+                console.warn("Registrasi Service Worker gagal:", err);
+            });
+
+        setInterval(() => {
+            if (document.visibilityState === "visible" && navigator.onLine) {
+                checkForSwUpdate();
+            }
+        }, 5 * 60 * 1000);
     }
 
     const installBtn = document.getElementById("installAppBtn");
@@ -1982,6 +2034,7 @@ function initPwa() {
         showToast("Internet sudah tersambung kembali.");
         syncPendingDrafts();
         scheduleOfflinePrefetch();
+        checkForSwUpdate({ force: true });
     });
 
     document.addEventListener("visibilitychange", () => {
@@ -1993,12 +2046,21 @@ function initPwa() {
                 const activeLocal = readLocalSirah(activeDateIso);
                 setSaveButtonState(activeLocal && activeLocal.synced === false ? "retry" : "idle");
             }
-            if (swRegistration && navigator.onLine) {
-                swRegistration.update().catch(() => {});
-            }
+            checkForSwUpdate();
             if (navigator.onLine) {
                 syncPendingDrafts();
             }
+        }
+    });
+
+    window.addEventListener("focus", () => {
+        checkForSwUpdate();
+    });
+
+    window.addEventListener("pageshow", (event) => {
+        if (event && event.persisted) {
+            handleDayRolloverOnResume();
+            checkForSwUpdate({ force: true });
         }
     });
 
