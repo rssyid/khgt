@@ -1,7 +1,8 @@
-const SHELL_CACHE = "khgt-shell-v2";
+const SHELL_CACHE = "khgt-shell-v3";
 const DATE_CACHE = "khgt-dates-v1";
 const FONT_CACHE = "khgt-fonts-v1";
 const NAV_TIMEOUT_MS = 2500;
+const SHELL_ASSET_TIMEOUT_MS = 2000;
 
 const APP_SHELL_URLS = [
     "/",
@@ -63,32 +64,54 @@ function offlineDateResponse() {
     );
 }
 
-function handleNavigationRequest(request) {
+function isImmutableShellAsset(pathname) {
+    return (
+        pathname === "/back.png" ||
+        pathname.startsWith("/vendor/") ||
+        pathname.startsWith("/icons/")
+    );
+}
+
+function handleNetworkFirstWithTimeout(request, cacheName, timeoutMs, fallbackUrl) {
+    let lastResponse = null;
+    let timerId = null;
+
     const networkFetch = fetch(request)
         .then((res) => {
+            lastResponse = res;
             if (res && res.ok) {
                 const copy = res.clone();
-                caches.open(SHELL_CACHE).then((cache) => cache.put("/", copy));
+                caches.open(cacheName).then((cache) => cache.put(fallbackUrl || request, copy));
+                return res;
             }
-            return res;
+            return null;
         })
         .catch(() => null);
 
     const timeoutPromise = new Promise((resolve) => {
-        setTimeout(() => resolve(null), NAV_TIMEOUT_MS);
+        timerId = setTimeout(() => resolve(null), timeoutMs);
     });
 
     return Promise.race([networkFetch, timeoutPromise]).then((res) => {
+        if (timerId !== null) clearTimeout(timerId);
         if (res) return res;
         return caches
-            .open(SHELL_CACHE)
+            .open(cacheName)
             .then((cache) =>
-                cache.match("/", { ignoreSearch: true }).then((cached) => {
-                    if (cached) return cached;
-                    return cache.match("/index.html", { ignoreSearch: true });
-                })
+                cache
+                    .match(fallbackUrl || request, { ignoreSearch: Boolean(fallbackUrl) })
+                    .then((cached) => {
+                        if (cached) return cached;
+                        if (fallbackUrl === "/") {
+                            return cache.match("/index.html", { ignoreSearch: true });
+                        }
+                        return null;
+                    })
             )
-            .then((cached) => cached || networkFetch.then((late) => late || Response.error()));
+            .then((cached) => {
+                if (cached) return cached;
+                return networkFetch.then((late) => late || lastResponse || Response.error());
+            });
     });
 }
 
@@ -166,11 +189,20 @@ self.addEventListener("fetch", (event) => {
         }
 
         if (event.request.mode === "navigate") {
-            event.respondWith(handleNavigationRequest(event.request));
+            event.respondWith(
+                handleNetworkFirstWithTimeout(event.request, SHELL_CACHE, NAV_TIMEOUT_MS, "/")
+            );
             return;
         }
 
-        event.respondWith(handleStaleWhileRevalidate(event.request, SHELL_CACHE));
+        if (isImmutableShellAsset(url.pathname)) {
+            event.respondWith(handleCacheFirst(event.request, SHELL_CACHE));
+            return;
+        }
+
+        event.respondWith(
+            handleNetworkFirstWithTimeout(event.request, SHELL_CACHE, SHELL_ASSET_TIMEOUT_MS)
+        );
         return;
     }
 

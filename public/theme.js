@@ -398,6 +398,7 @@
         };
     }
 
+    const MAX_WATERMARK_CACHE = 12;
     const watermarkCache = new Map();
     let sourceImagePromise = null;
 
@@ -428,7 +429,10 @@
         const targetSrc = src || "/back.png";
         const cacheKey = `${targetSrc}::${normalized}`;
         if (watermarkCache.has(cacheKey)) {
-            return Promise.resolve(watermarkCache.get(cacheKey));
+            const cached = watermarkCache.get(cacheKey);
+            watermarkCache.delete(cacheKey);
+            watermarkCache.set(cacheKey, cached);
+            return Promise.resolve(cached);
         }
 
         return loadSourceWatermark(targetSrc).then((img) => {
@@ -459,6 +463,9 @@
 
             ctx.putImageData(imageData, 0, 0);
             const dataUrl = canvas.toDataURL("image/png");
+            if (watermarkCache.size >= MAX_WATERMARK_CACHE) {
+                watermarkCache.delete(watermarkCache.keys().next().value);
+            }
             watermarkCache.set(cacheKey, dataUrl);
             return dataUrl;
         });

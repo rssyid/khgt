@@ -69,6 +69,15 @@ class TestSecurityHelpers(unittest.TestCase):
         self.assertIn("<u>Madinah</u>", cleaned)
         self.assertIn("<br>", cleaned)
 
+        div_html = 'Paragraf 1<div onclick="bad()">Paragraf 2<script>evil()</script></div><div>Paragraf 3</div>'
+        div_cleaned = sanitize_sirah_html(div_html)
+        self.assertEqual(div_cleaned, "Paragraf 1<p>Paragraf 2</p><p>Paragraf 3</p>")
+        self.assertNotIn("onclick", div_cleaned)
+        self.assertNotIn("evil", div_cleaned)
+
+        nested_div = sanitize_sirah_html("<div>Baris 1<div>Baris 2</div></div>")
+        self.assertEqual(nested_div, "<p>Baris 1<br>Baris 2</p>")
+
     def test_sanitize_url(self):
         self.assertEqual(
             sanitize_url("https://id.wikipedia.org/wiki/Hijrah"),
@@ -268,6 +277,22 @@ class TestApiEndpoints(unittest.TestCase):
             res_limited = self.client.get("/api/sirah?bulan=Rajab&tanggal=3")
             self.assertEqual(res_limited.status_code, 429)
             self.assertIsNotNone(res_limited.headers.get("retry-after"))
+
+        # 5. Exhausted Gemini models return user-friendly Indonesian message without raw JSON leak
+        def always_429(model, api_key, payload):
+            raise make_http_error(429, '{"error": {"code": 429, "status": "RESOURCE_EXHAUSTED"}}')
+
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "GEMINI_MODELS": "m1,m2"}),
+            patch.object(api_index, "fetch_ai_cache", return_value=None),
+            patch("api.gemini.call_gemini", side_effect=always_429),
+        ):
+            res_exhausted = self.client.get("/api/sirah?bulan=Safar&tanggal=6")
+            self.assertEqual(res_exhausted.status_code, 429)
+            detail = res_exhausted.json()["detail"]
+            self.assertNotIn("RESOURCE_EXHAUSTED", detail)
+            self.assertNotIn("{", detail)
+            self.assertIn("Layanan AI", detail)
 
     def test_get_dates_range(self):
         res = self.client.get("/api/dates/range?start=2026-12-01&days=10")

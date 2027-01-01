@@ -53,7 +53,7 @@
                     <svg class="w-4 h-4 text-gray-500" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path></svg>
                     Prev
                 </button>
-                <input type="date" id="datePicker" aria-label="Pilih tanggal" class="h-11 px-4 border border-gray-200 text-gray-700 rounded-xl font-medium text-sm focus:outline-none focus:ring-2 focus:ring-[#2c2677]/20 focus:border-[#2c2677] transition shadow-sm flex-grow sm:flex-grow-0">
+                <input type="date" id="datePicker" min="2025-06-26" max="2070-02-11" aria-label="Pilih tanggal" class="h-11 px-4 border border-gray-200 text-gray-700 rounded-xl font-medium text-sm focus:outline-none focus:ring-2 focus:ring-[#2c2677]/20 focus:border-[#2c2677] transition shadow-sm flex-grow sm:flex-grow-0">
                 <button type="button" id="nextBtn" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 rounded-xl font-semibold text-sm shadow-sm">
                     Next
                     <svg class="w-4 h-4 text-gray-500" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
@@ -89,7 +89,7 @@
 
         <!-- Baris 2: Pilihan Warna & Template Kalender -->
         <div id="themeRow" class="flex flex-wrap gap-2.5 items-center w-full">
-            <span class="text-xs text-gray-500 font-bold uppercase tracking-wider whitespace-nowrap">Warna Kalender:</span>
+            <span class="toolbar-section-label text-xs text-gray-500 font-bold uppercase tracking-wider whitespace-nowrap">Warna Kalender:</span>
             <div id="themeList" class="flex flex-wrap gap-2 items-center" role="group" aria-label="Pilihan template warna kalender"></div>
             <button type="button" id="addThemeBtn" aria-expanded="false" aria-controls="customThemePanel" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-gray-50 hover:bg-gray-100 border border-dashed border-gray-300 text-gray-700 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                 <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14m-7-7h14"></path></svg>
@@ -142,7 +142,7 @@
 
         <!-- Baris 3: Ekspor Gambar (Copy, Save, Share) -->
         <div class="flex flex-wrap gap-2.5 justify-center sm:justify-end items-center w-full">
-            <span class="text-xs text-gray-400 font-bold uppercase tracking-wider mr-auto hidden sm:inline-block">Ekspor Gambar:</span>
+            <span class="toolbar-section-label text-xs text-gray-400 font-bold uppercase tracking-wider mr-auto hidden sm:inline-block">Ekspor Gambar:</span>
             <button type="button" id="installAppBtn" class="hidden flex items-center justify-center gap-1.5 h-11 px-4 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                 <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
                 Pasang Aplikasi
@@ -251,26 +251,26 @@
                     <div id="sirahCardContent" class="flex flex-col items-center w-full transition-opacity duration-300 opacity-100">
                         <!-- Badge Kategori (Editable) -->
                         <div class="mb-[clamp(0.35rem,1cqw,0.6rem)]">
-                            <span id="uiSirahKategori" contenteditable="true" spellcheck="false" class="sirah-badge-text theme-badge rounded-full font-bold tracking-widest uppercase whitespace-nowrap">
+                            <span id="uiSirahKategori" contenteditable="true" spellcheck="false" aria-label="Kategori Sirah" class="sirah-badge-text theme-badge rounded-full font-bold tracking-widest uppercase whitespace-nowrap">
                                 Sirah Nabawiyah
                             </span>
                         </div>
 
                         <!-- Judul Peristiwa -->
                         <div class="mb-[clamp(0.35rem,1cqw,0.6rem)] w-full">
-                            <h4 id="uiSirahJudul" contenteditable="true" spellcheck="false" class="sirah-title-font sirah-judul-text text-[#1e293b] font-bold leading-tight">
+                            <h4 id="uiSirahJudul" contenteditable="true" spellcheck="false" aria-label="Judul Peristiwa Sirah" class="sirah-title-font sirah-judul-text text-[#1e293b] font-bold leading-tight">
                                 Judul Peristiwa
                             </h4>
                         </div>
 
                         <!-- Isi Konten -->
-                        <div id="uiSirahKonten" contenteditable="true" spellcheck="false" class="sirah-konten-text text-[#334155] leading-relaxed font-normal w-full">
+                        <div id="uiSirahKonten" contenteditable="true" spellcheck="false" aria-label="Isi Ringkasan Sirah" class="sirah-konten-text text-[#334155] leading-relaxed font-normal w-full">
                             <p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>
                         </div>
 
                         <!-- Sumber / Kitab Rujukan -->
                         <div class="mt-[clamp(0.5rem,1.3cqw,0.8rem)] pt-[clamp(0.35rem,1cqw,0.6rem)] border-t border-gray-200/80 w-full flex flex-col items-center">
-                            <p id="uiSirahSumber" contenteditable="true" spellcheck="false" class="sirah-sumber-text text-[#b45309] font-medium italic mb-1.5">
+                            <p id="uiSirahSumber" contenteditable="true" spellcheck="false" aria-label="Sumber atau Kitab Rujukan" class="sirah-sumber-text text-[#b45309] font-medium italic mb-1.5">
                                 (Kitab Rujukan)
                             </p>
                         </div>

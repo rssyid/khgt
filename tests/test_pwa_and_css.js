@@ -166,3 +166,53 @@ test("app.js wires offline sync, date prefetch, SW update flow, iOS guide, and h
     const finallyIdx = appJs.indexOf("deferredInstallPrompt = null;\n                    installBtn.classList.add(\"hidden\")");
     assert.ok(finallyIdx > 0, "installBtn must be hidden in finally block when deferredInstallPrompt is consumed");
 });
+
+test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () => {
+    const html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf8");
+    assert.ok(html.includes('min="2025-06-26"'), "datePicker should set min date");
+    assert.ok(html.includes('max="2070-02-11"'), "datePicker should set max date");
+    for (const label of [
+        'aria-label="Kategori Sirah"',
+        'aria-label="Judul Peristiwa Sirah"',
+        'aria-label="Isi Ringkasan Sirah"',
+        'aria-label="Sumber atau Kitab Rujukan"',
+    ]) {
+        assert.ok(html.includes(label), `Missing editable accessibility label: ${label}`);
+    }
+
+    const sw = fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf8");
+    assert.ok(sw.includes('"khgt-shell-v3"'), "sw.js should bump shell cache to v3");
+    assert.ok(sw.includes("isImmutableShellAsset"), "sw.js should serve immutable assets cache-first");
+    assert.ok(sw.includes("res && res.ok"), "sw.js should only accept ok network responses before caching/returning");
+
+    const css = fs.readFileSync(path.join(PUBLIC_DIR, "styles.css"), "utf8");
+    for (const rule of [
+        "touch-action: manipulation;",
+        "min-height: 44px;",
+        "#0277bd",
+        "#16794b",
+        "#047857",
+        "#b45309",
+        "scroll-margin-bottom: 120px;",
+        "body.is-editing-text #toastContainer",
+        "align-items: flex-start;",
+    ]) {
+        assert.ok(css.includes(rule), `styles.css missing expected rule: ${rule}`);
+    }
+
+    const appJs = fs.readFileSync(path.join(PUBLIC_DIR, "app.js"), "utf8");
+    for (const token of [
+        "saveSeqByDate",
+        "MIN_CALENDAR_DATE",
+        "MAX_CALENDAR_DATE",
+        "clampPayloadLengths",
+        "setAllExportButtonsBusy",
+        "downloadBlobOrDataUrl",
+        "outsidePointerStart",
+        "insertPlainTextAtCursor",
+        "applyFieldFontSize",
+        "debounceWatermark",
+    ]) {
+        assert.ok(appJs.includes(token), `app.js missing audit fix token: ${token}`);
+    }
+});

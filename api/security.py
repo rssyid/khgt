@@ -99,7 +99,7 @@ class _SirahHTMLSanitizer(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self._parts: list[str] = []
-        self._open_stack: list[str] = []
+        self._open_stack: list[tuple[str, str | None]] = []
         self._blocked_stack: list[str] = []
 
     def handle_starttag(self, tag: str, attrs) -> None:
@@ -109,10 +109,19 @@ class _SirahHTMLSanitizer(HTMLParser):
             return
         if self._blocked_stack:
             return
+        if tag_l == "div":
+            inside_p = any(emitted == "p" for _, emitted in self._open_stack)
+            if not inside_p:
+                self._parts.append("<p>")
+                self._open_stack.append(("div", "p"))
+            else:
+                self._parts.append("<br>")
+                self._open_stack.append(("div", None))
+            return
         if tag_l in ALLOWED_HTML_TAGS:
             self._parts.append(f"<{tag_l}>")
             if tag_l not in VOID_HTML_TAGS:
-                self._open_stack.append(tag_l)
+                self._open_stack.append((tag_l, tag_l))
 
     def handle_startendtag(self, tag: str, attrs) -> None:
         tag_l = tag.lower()
@@ -128,12 +137,13 @@ class _SirahHTMLSanitizer(HTMLParser):
                 idx = len(self._blocked_stack) - 1 - self._blocked_stack[::-1].index(tag_l)
                 del self._blocked_stack[idx:]
             return
-        if tag_l in ALLOWED_HTML_TAGS and tag_l not in VOID_HTML_TAGS:
-            if tag_l in self._open_stack:
+        if tag_l == "div" or (tag_l in ALLOWED_HTML_TAGS and tag_l not in VOID_HTML_TAGS):
+            if any(raw == tag_l for raw, _ in self._open_stack):
                 while self._open_stack:
-                    top = self._open_stack.pop()
-                    self._parts.append(f"</{top}>")
-                    if top == tag_l:
+                    raw, emitted = self._open_stack.pop()
+                    if emitted is not None:
+                        self._parts.append(f"</{emitted}>")
+                    if raw == tag_l:
                         break
 
     def handle_data(self, data: str) -> None:
@@ -143,8 +153,9 @@ class _SirahHTMLSanitizer(HTMLParser):
 
     def get_sanitized(self) -> str:
         while self._open_stack:
-            top = self._open_stack.pop()
-            self._parts.append(f"</{top}>")
+            _, emitted = self._open_stack.pop()
+            if emitted is not None:
+                self._parts.append(f"</{emitted}>")
         return "".join(self._parts)
 
 

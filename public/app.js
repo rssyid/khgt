@@ -19,6 +19,12 @@ let waitingServiceWorker = null;
 let isRefreshingForSwUpdate = false;
 let isSyncingDrafts = false;
 let lastKnownTodayIso = formatDateISO(currentDate);
+const saveSeqByDate = new Map();
+let isSavingActive = false;
+let isResetting = false;
+let isExporting = false;
+let watermarkDebounceId = null;
+let outsidePointerStart = null;
 
 const namaBulanMasehi = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -28,6 +34,14 @@ const namaBulanMasehi = [
 const LOCAL_CACHE_PREFIX = "khgt:sirah:v1:";
 const DATE_CACHE_NAME = "khgt-dates-v1";
 const PREFETCH_STAMP_KEY = "khgt:dates-prefetched:v1";
+const MIN_CALENDAR_DATE = "2025-06-26";
+const MAX_CALENDAR_DATE = "2070-02-11";
+const MAX_FIELD_LENGTHS = {
+    kategori: 80,
+    judul: 200,
+    sumber: 200,
+    konten_html: 10000
+};
 const FIELD_ELEMENT_MAP = {
     kategori: "uiSirahKategori",
     judul: "uiSirahJudul",
@@ -72,7 +86,7 @@ function sanitizeHtml(rawHtml) {
     const parser = new DOMParser();
     const doc = parser.parseFromString(String(rawHtml), "text/html");
 
-    function cleanNode(node) {
+    function cleanNode(node, insideP = false) {
         if (node.nodeType === Node.TEXT_NODE) {
             return document.createTextNode(node.textContent || "");
         }
@@ -83,11 +97,29 @@ function sanitizeHtml(rawHtml) {
         if (BLOCKED_HTML_TAGS.has(tag)) {
             return null;
         }
+        if (tag === "DIV") {
+            if (!insideP) {
+                const pEl = document.createElement("p");
+                node.childNodes.forEach((child) => {
+                    const cleaned = cleanNode(child, true);
+                    if (cleaned) pEl.appendChild(cleaned);
+                });
+                return pEl;
+            }
+            const frag = document.createDocumentFragment();
+            frag.appendChild(document.createElement("br"));
+            node.childNodes.forEach((child) => {
+                const cleaned = cleanNode(child, true);
+                if (cleaned) frag.appendChild(cleaned);
+            });
+            return frag;
+        }
         if (ALLOWED_HTML_TAGS.has(tag)) {
             const safeEl = document.createElement(tag.toLowerCase());
             if (tag !== "BR") {
+                const childInsideP = insideP || tag === "P";
                 node.childNodes.forEach((child) => {
-                    const cleaned = cleanNode(child);
+                    const cleaned = cleanNode(child, childInsideP);
                     if (cleaned) safeEl.appendChild(cleaned);
                 });
             }
@@ -95,7 +127,7 @@ function sanitizeHtml(rawHtml) {
         }
         const frag = document.createDocumentFragment();
         node.childNodes.forEach((child) => {
-            const cleaned = cleanNode(child);
+            const cleaned = cleanNode(child, insideP);
             if (cleaned) frag.appendChild(cleaned);
         });
         return frag;
@@ -103,7 +135,7 @@ function sanitizeHtml(rawHtml) {
 
     const wrapper = document.createElement("div");
     doc.body.childNodes.forEach((child) => {
-        const cleaned = cleanNode(child);
+        const cleaned = cleanNode(child, false);
         if (cleaned) wrapper.appendChild(cleaned);
     });
     return wrapper.innerHTML;
@@ -170,6 +202,12 @@ function removeLocalSirah(dateIso) {
 // ============================================================
 function showToast(message, type = "success") {
     const container = document.getElementById("toastContainer");
+    if (!container) return;
+
+    while (container.children.length >= 2) {
+        container.firstElementChild.remove();
+    }
+
     const toast = document.createElement("div");
     toast.className = "px-4 py-3 rounded-xl shadow-lg text-white text-sm font-semibold flex items-center gap-2 transform translate-y-2 opacity-0 transition-all duration-300 pointer-events-auto";
 
@@ -184,21 +222,35 @@ function showToast(message, type = "success") {
     toast.textContent = message;
     container.appendChild(toast);
 
-    setTimeout(() => {
-        toast.classList.remove("translate-y-2", "opacity-0");
-    }, 10);
-
-    setTimeout(() => {
+    let dismissed = false;
+    const dismiss = () => {
+        if (dismissed) return;
+        dismissed = true;
+        clearTimeout(hideTimer);
         toast.classList.add("translate-y-2", "opacity-0");
         setTimeout(() => {
             toast.remove();
         }, 300);
-    }, 2500);
+    };
+
+    toast.addEventListener("click", dismiss);
+
+    setTimeout(() => {
+        if (!dismissed) {
+            toast.classList.remove("translate-y-2", "opacity-0");
+        }
+    }, 10);
+
+    const durationMs = type === "error" ? 5500 : 3500;
+    const hideTimer = setTimeout(dismiss, durationMs);
 }
 
 function setSaveButtonState(state) {
     const btn = document.getElementById("simpanTeksBtn");
+    isSavingActive = state === "saving";
     if (!btn) return;
+    btn.disabled = isSavingActive;
+    btn.classList.toggle("opacity-75", isSavingActive);
     if (state === "waiting") {
         btn.innerHTML = `${SAVE_ICON_SPIN} Menunggu...`;
     } else if (state === "saving") {
@@ -227,8 +279,24 @@ function fadeTransition(elementId, updateCallback) {
 }
 
 // ============================================================
-// RENDER KONTEN SIRAH & UKURAN FONT
+// RENDER KONTEN SIRAH & UKURAN FONT (PROPORTIONAL CQW)
 // ============================================================
+function getCanvasWidth() {
+    const captureArea = document.getElementById("captureArea");
+    return Math.max(200, (captureArea && captureArea.clientWidth) || 900);
+}
+
+function pxToCanonicalFontSize(px) {
+    return Math.max(8, Math.min(48, Math.round(px * (900 / getCanvasWidth()))));
+}
+
+function applyFieldFontSize(fieldKey, el, canonicalPx) {
+    const clamped = Math.max(8, Math.min(48, Math.round(canonicalPx)));
+    const cqw = Number(((clamped / 900) * 100).toFixed(3));
+    el.style.fontSize = `max(8px, ${cqw}cqw)`;
+    currentFontSizes[fieldKey] = clamped;
+}
+
 function applyFontSizes(sizes) {
     const clean = sanitizeFontSizes(sizes);
     currentFontSizes = { ...clean };
@@ -237,7 +305,7 @@ function applyFontSizes(sizes) {
         if (!el) return;
         el.style.fontSize = "";
         if (clean[fieldKey]) {
-            el.style.fontSize = `${clean[fieldKey]}px`;
+            applyFieldFontSize(fieldKey, el, clean[fieldKey]);
         }
     });
     scheduleOverflowCheck();
@@ -296,10 +364,11 @@ function autoFitSirahText() {
 
         if (kontenEl) {
             const curSize = parseFloat(window.getComputedStyle(kontenEl).fontSize) || 14;
-            if (curSize > 10) {
-                const nextSize = Math.max(10, Math.round(curSize - 2));
-                kontenEl.style.fontSize = `${nextSize}px`;
-                currentFontSizes.konten = nextSize;
+            const prevCanonical = currentFontSizes.konten || pxToCanonicalFontSize(curSize);
+            if (curSize > 10 && prevCanonical > 8) {
+                const candidate = pxToCanonicalFontSize(Math.max(10, curSize - 2));
+                const nextCanonical = candidate < prevCanonical ? candidate : Math.max(8, prevCanonical - 1);
+                applyFieldFontSize("konten", kontenEl, nextCanonical);
                 changed = true;
                 continue;
             }
@@ -307,10 +376,13 @@ function autoFitSirahText() {
 
         if (judulEl) {
             const curTitleSize = parseFloat(window.getComputedStyle(judulEl).fontSize) || 18;
-            if (curTitleSize > 14) {
-                const nextTitleSize = Math.max(14, Math.round(curTitleSize - 2));
-                judulEl.style.fontSize = `${nextTitleSize}px`;
-                currentFontSizes.judul = nextTitleSize;
+            const prevTitleCanonical = currentFontSizes.judul || pxToCanonicalFontSize(curTitleSize);
+            if (curTitleSize > 14 && prevTitleCanonical > 12) {
+                const candidateTitle = pxToCanonicalFontSize(Math.max(14, curTitleSize - 2));
+                const nextTitleCanonical = candidateTitle < prevTitleCanonical
+                    ? candidateTitle
+                    : Math.max(12, prevTitleCanonical - 1);
+                applyFieldFontSize("judul", judulEl, nextTitleCanonical);
                 changed = true;
                 continue;
             }
@@ -362,8 +434,33 @@ function applySirahDataToView(data) {
     scheduleOverflowCheck();
 }
 
-function readCurrentDomPayload(dateIso) {
-    return {
+function clampPayloadLengths(payload) {
+    let truncated = false;
+    const next = { ...payload };
+    const clampStr = (val, max) => {
+        const s = String(val || "");
+        if (s.length > max) {
+            truncated = true;
+            return s.slice(0, max);
+        }
+        return s;
+    };
+    next.kategori = clampStr(next.kategori, MAX_FIELD_LENGTHS.kategori);
+    next.judul = clampStr(next.judul, MAX_FIELD_LENGTHS.judul);
+    next.sumber = clampStr(next.sumber, MAX_FIELD_LENGTHS.sumber);
+    const rawKonten = String(next.konten_html || "");
+    if (rawKonten.length > MAX_FIELD_LENGTHS.konten_html) {
+        truncated = true;
+        const safeSlice = sanitizeHtml(rawKonten.slice(0, MAX_FIELD_LENGTHS.konten_html));
+        next.konten_html = safeSlice.length > MAX_FIELD_LENGTHS.konten_html
+            ? safeSlice.slice(0, MAX_FIELD_LENGTHS.konten_html)
+            : safeSlice;
+    }
+    return { payload: next, truncated };
+}
+
+function readCurrentDomPayload(dateIso, options) {
+    const rawPayload = {
         date_iso: dateIso,
         kategori: document.getElementById("uiSirahKategori").innerText.trim() || DEFAULT_SIRAH_KATEGORI,
         judul: document.getElementById("uiSirahJudul").innerText.trim(),
@@ -372,6 +469,11 @@ function readCurrentDomPayload(dateIso) {
         url_sumber: currentSumberUrl || "",
         font_sizes: { ...currentFontSizes }
     };
+    const { payload, truncated } = clampPayloadLengths(rawPayload);
+    if (truncated && options && options.notifyOnTruncate) {
+        showToast("Sebagian teks terlalu panjang dan dipotong otomatis agar dapat disimpan.", "info");
+    }
+    return payload;
 }
 
 // ============================================================
@@ -459,10 +561,12 @@ async function loadDateData(dateObj) {
                 .then((saveJson) => {
                     if (mySeq !== loadSeq) return;
 
-                    // Jangan timpa draft lokal yang belum tersinkronisasi ke server
+                    // Jangan timpa ketikan aktif atau draft lokal yang belum tersinkronisasi
                     const latestLocal = readLocalSirah(dateIso);
-                    if (latestLocal && latestLocal.synced === false) {
-                        setSaveButtonState("retry");
+                    if (pendingSaveDateIso === dateIso || (latestLocal && latestLocal.synced === false)) {
+                        if (latestLocal && latestLocal.synced === false) {
+                            setSaveButtonState("retry");
+                        }
                         return;
                     }
 
@@ -511,6 +615,8 @@ async function loadDateData(dateObj) {
 
         if ((error && error.isOffline) || !navigator.onLine) {
             showToast("Mode offline: tanggal ini belum tersimpan di perangkat.", "info");
+        } else if (dateIso < MIN_CALENDAR_DATE || dateIso > MAX_CALENDAR_DATE) {
+            showToast("Data kalender tersedia untuk 26 Juni 2025 – 11 Februari 2070.", "info");
         }
         return false;
     }
@@ -530,10 +636,18 @@ document.getElementById("nextBtn").addEventListener("click", () => {
 });
 
 document.getElementById("datePicker").addEventListener("change", (e) => {
-    if (e.target.value) {
-        currentDate = parseISODate(e.target.value);
-        loadDateData(currentDate);
+    const val = e.target.value;
+    if (!val) {
+        e.target.value = activeDateIso;
+        return;
     }
+    if (val < MIN_CALENDAR_DATE || val > MAX_CALENDAR_DATE) {
+        showToast("Data kalender tersedia untuk 26 Juni 2025 – 11 Februari 2070.", "info");
+        e.target.value = activeDateIso;
+        return;
+    }
+    currentDate = parseISODate(val);
+    loadDateData(currentDate);
 });
 
 // ============================================================
@@ -557,8 +671,11 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
     }
 
     const requestDateIso = activeDateIso;
+    const prevSumberUrl = currentSumberUrl;
     const skeleton = document.getElementById("sirahSkeleton");
     const content = document.getElementById("sirahCardContent");
+    const aiAbortController = new AbortController();
+    const aiTimeoutId = setTimeout(() => aiAbortController.abort(), 25000);
 
     content.classList.add("hidden");
     skeleton.classList.remove("hidden");
@@ -568,7 +685,8 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
 
     try {
         const response = await fetch(
-            `/api/sirah?bulan=${encodeURIComponent(bulan)}&tanggal=${encodeURIComponent(tanggal)}`
+            `/api/sirah?bulan=${encodeURIComponent(bulan)}&tanggal=${encodeURIComponent(tanggal)}`,
+            { signal: aiAbortController.signal }
         );
         if (!response.ok) {
             let detail = "Terjadi kesalahan server";
@@ -612,8 +730,16 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
         await saveTeks(requestDateIso, aiPayload);
     } catch (error) {
         console.error("AI Error:", error);
-        showToast("❌ Gagal memuat Sirah AI: " + error.message, "error");
+        if (requestDateIso === activeDateIso) {
+            updateSumberButton(prevSumberUrl);
+        }
+        if (error && error.name === "AbortError") {
+            showToast("Permintaan AI terlalu lama. Silakan coba lagi sebentar.", "error");
+        } else {
+            showToast("❌ Gagal memuat Sirah AI: " + error.message, "error");
+        }
     } finally {
+        clearTimeout(aiTimeoutId);
         skeleton.classList.add("hidden");
         content.classList.remove("hidden");
         btn.disabled = false;
@@ -654,6 +780,7 @@ function hideEditingFocusBeforeCapture() {
         editingBar.classList.add("hidden");
         editingBar.style.bottom = "0px";
     }
+    document.body.classList.remove("is-editing-text");
 }
 
 function setExportButtonBusy(btn, busy, busyLabel) {
@@ -671,6 +798,42 @@ function setExportButtonBusy(btn, busy, busyLabel) {
         }
         btn.classList.remove("opacity-75");
         btn.disabled = false;
+    }
+}
+
+function setAllExportButtonsBusy(activeBtn, busy, busyLabel) {
+    isExporting = busy;
+    const ids = ["copyBtn", "saveImgBtn", "shareWaBtn"];
+    ids.forEach((id) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el === activeBtn) {
+            setExportButtonBusy(el, busy, busyLabel);
+        } else {
+            el.disabled = busy;
+            el.classList.toggle("opacity-75", busy);
+        }
+    });
+}
+
+function downloadBlobOrDataUrl(blob, dataUrl, fileName) {
+    const a = document.createElement("a");
+    let objectUrl = null;
+    if (blob && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+        objectUrl = URL.createObjectURL(blob);
+        a.href = objectUrl;
+    } else {
+        a.href = dataUrl;
+    }
+    a.download = fileName;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (objectUrl) {
+        setTimeout(() => {
+            URL.revokeObjectURL(objectUrl);
+        }, 1000);
     }
 }
 
@@ -697,8 +860,9 @@ async function captureCanvasPng() {
 }
 
 document.getElementById("copyBtn").addEventListener("click", async () => {
+    if (isExporting) return;
     const btn = document.getElementById("copyBtn");
-    setExportButtonBusy(btn, true, "Menyalin...");
+    setAllExportButtonsBusy(btn, true, "Menyalin...");
 
     try {
         const dataUrl = await captureCanvasPng();
@@ -710,42 +874,40 @@ document.getElementById("copyBtn").addEventListener("click", async () => {
             await navigator.clipboard.write([item]);
             showToast("📋 Gambar berhasil disalin ke clipboard!");
         } catch (_) {
-            const a = document.createElement("a");
-            a.href = dataUrl;
-            a.download = `Kalender-KHGT-${formatDateISO(currentDate)}.png`;
-            a.click();
+            downloadBlobOrDataUrl(blob, dataUrl, `Kalender-KHGT-${formatDateISO(currentDate)}.png`);
             showToast("📥 Browser tidak mendukung clip, gambar diunduh!");
         }
     } catch (error) {
         console.error("Gagal memproses gambar:", error);
         showToast("❌ Gagal menyalin gambar!", "error");
     } finally {
-        setExportButtonBusy(btn, false);
+        setAllExportButtonsBusy(btn, false);
     }
 });
 
 document.getElementById("saveImgBtn").addEventListener("click", async () => {
+    if (isExporting) return;
     const btn = document.getElementById("saveImgBtn");
-    setExportButtonBusy(btn, true, "Menyiapkan...");
+    setAllExportButtonsBusy(btn, true, "Menyiapkan...");
 
     try {
         const dataUrl = await captureCanvasPng();
-        const a = document.createElement("a");
-        a.href = dataUrl;
-        a.download = `Kalender-KHGT-${formatDateISO(currentDate)}.png`;
-        a.click();
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        downloadBlobOrDataUrl(blob, dataUrl, `Kalender-KHGT-${formatDateISO(currentDate)}.png`);
         showToast("📥 Gambar kalender berhasil diunduh!");
     } catch (err) {
         console.error("Gagal save gambar:", err);
         showToast("❌ Gagal menyimpan gambar!", "error");
     } finally {
-        setExportButtonBusy(btn, false);
+        setAllExportButtonsBusy(btn, false);
     }
 });
 
 document.getElementById("shareWaBtn").addEventListener("click", async () => {
+    if (isExporting) return;
     const btn = document.getElementById("shareWaBtn");
-    setExportButtonBusy(btn, true, "Menyiapkan...");
+    setAllExportButtonsBusy(btn, true, "Menyiapkan...");
 
     try {
         const dataUrl = await captureCanvasPng();
@@ -761,10 +923,7 @@ document.getElementById("shareWaBtn").addEventListener("click", async () => {
             });
             showToast("📲 Share menu berhasil dibuka!");
         } else {
-            const a = document.createElement("a");
-            a.href = dataUrl;
-            a.download = fileName;
-            a.click();
+            downloadBlobOrDataUrl(blob, dataUrl, fileName);
             showToast("📥 Desktop fallback: Gambar berhasil diunduh!");
         }
     } catch (err) {
@@ -774,30 +933,53 @@ document.getElementById("shareWaBtn").addEventListener("click", async () => {
         console.error("Gagal share:", err);
         showToast("❌ Gagal membagikan gambar!", "error");
     } finally {
-        setExportButtonBusy(btn, false);
+        setAllExportButtonsBusy(btn, false);
     }
 });
 
 // ============================================================
 // SIMPAN TEKS KE NEON DB (AUTO-SAVE, MANUAL & DRAFT DARURAT)
 // ============================================================
+function bumpSaveSeq(dateIso) {
+    const next = (saveSeqByDate.get(dateIso) || 0) + 1;
+    saveSeqByDate.set(dateIso, next);
+    return next;
+}
+
 function triggerAutoSave() {
-    pendingSaveDateIso = activeDateIso;
+    const targetDate = activeDateIso;
+    pendingSaveDateIso = targetDate;
+    bumpSaveSeq(targetDate);
+
+    // Simpan draft lokal segera agar respons lambat server tidak menimpa ketikan
+    const draftPayload = readCurrentDomPayload(targetDate);
+    writeLocalSirah(targetDate, {
+        ...draftPayload,
+        synced: false,
+        updated_at: Date.now()
+    });
+    updateOfflineBanner();
+
     setSaveButtonState("waiting");
     scheduleOverflowCheck();
 
     clearTimeout(autoSaveTimeout);
-    const targetDate = pendingSaveDateIso;
     autoSaveTimeout = setTimeout(() => {
         autoSaveTimeout = null;
         pendingSaveDateIso = null;
-        saveTeks(targetDate, readCurrentDomPayload(targetDate));
+        saveTeks(targetDate, readCurrentDomPayload(targetDate, { notifyOnTruncate: true }));
     }, 1500);
 }
 
 async function saveTeks(targetDateIso, payload) {
     const dateIso = targetDateIso || activeDateIso;
-    const dataToSend = payload || readCurrentDomPayload(dateIso);
+    const rawToSend = payload || readCurrentDomPayload(dateIso, { notifyOnTruncate: true });
+    const { payload: dataToSend, truncated } = clampPayloadLengths(rawToSend);
+    if (truncated && payload) {
+        showToast("Sebagian teks terlalu panjang dan dipotong otomatis agar dapat disimpan.", "info");
+    }
+
+    const mySeq = bumpSaveSeq(dateIso);
 
     writeLocalSirah(dateIso, {
         ...dataToSend,
@@ -828,32 +1010,38 @@ async function saveTeks(targetDateIso, payload) {
             throw new Error(`HTTP ${response.status}`);
         }
 
-        writeLocalSirah(dateIso, {
-            ...dataToSend,
-            synced: true,
-            updated_at: Date.now()
-        });
-        updateOfflineBanner();
+        const isLatest = saveSeqByDate.get(dateIso) === mySeq;
+        if (isLatest) {
+            writeLocalSirah(dateIso, {
+                ...dataToSend,
+                synced: true,
+                updated_at: Date.now()
+            });
+            updateOfflineBanner();
 
-        if (dateIso === activeDateIso) {
-            setSaveButtonState("idle");
+            if (dateIso === activeDateIso) {
+                setSaveButtonState("idle");
+            }
+            showToast("☁️ Perubahan teks otomatis tersimpan!");
         }
-        showToast("☁️ Perubahan teks otomatis tersimpan!");
     } catch (err) {
         console.error("Gagal simpan:", err);
-        if (dateIso === activeDateIso) {
-            setSaveButtonState("retry");
+        if (saveSeqByDate.get(dateIso) === mySeq) {
+            if (dateIso === activeDateIso) {
+                setSaveButtonState("retry");
+            }
+            updateOfflineBanner();
+            showToast("❌ Gagal simpan ke server (draft aman di browser). Klik Simpan untuk coba lagi.", "error");
         }
-        updateOfflineBanner();
-        showToast("❌ Gagal simpan ke server (draft aman di browser). Klik Simpan untuk coba lagi.", "error");
     }
 }
 
 document.getElementById("simpanTeksBtn").addEventListener("click", () => {
+    if (isSavingActive) return;
     clearTimeout(autoSaveTimeout);
     autoSaveTimeout = null;
     pendingSaveDateIso = null;
-    saveTeks(activeDateIso, readCurrentDomPayload(activeDateIso));
+    saveTeks(activeDateIso, readCurrentDomPayload(activeDateIso, { notifyOnTruncate: true }));
 });
 
 ["uiSirahKategori", "uiSirahJudul", "uiSirahKonten", "uiSirahSumber"].forEach((id) => {
@@ -867,30 +1055,68 @@ document.getElementById("simpanTeksBtn").addEventListener("click", () => {
 // HAPUS EDITAN (RESET KE DEFAULT)
 // ============================================================
 document.getElementById("resetTeksBtn").addEventListener("click", async () => {
+    if (isResetting) return;
     if (!confirm("Apakah Anda yakin ingin menghapus semua kustomisasi pada tanggal ini dan mengembalikannya ke awal?")) {
         return;
     }
 
+    const resetBtn = document.getElementById("resetTeksBtn");
     const dateIso = activeDateIso;
+    const localData = readLocalSirah(dateIso);
+
+    isResetting = true;
+    resetBtn.disabled = true;
+    resetBtn.classList.add("opacity-50");
+
+    clearTimeout(autoSaveTimeout);
+    autoSaveTimeout = null;
+    pendingSaveDateIso = null;
+    bumpSaveSeq(dateIso);
+
     try {
+        if (!navigator.onLine) {
+            if (localData && localData.synced === true) {
+                showToast("Mode offline: tidak bisa menghapus data server tanpa internet.", "info");
+                return;
+            }
+            removeLocalSirah(dateIso);
+            updateOfflineBanner();
+            if (dateIso === activeDateIso) {
+                setSaveButtonState("idle");
+            }
+            showToast("🗑️ Editan lokal berhasil dihapus (mode offline).");
+            fadeTransition("sirahCardContent", () => {
+                if (dateIso === activeDateIso) {
+                    applyDefaultSirahView();
+                }
+            });
+            return;
+        }
+
         const response = await fetch(`/api/sirah-simpan?date=${encodeURIComponent(dateIso)}`, {
             method: "DELETE"
         });
         if (!response.ok) throw new Error("Gagal menghapus di server");
 
         removeLocalSirah(dateIso);
-        clearTimeout(autoSaveTimeout);
-        autoSaveTimeout = null;
-        pendingSaveDateIso = null;
-        setSaveButtonState("idle");
+        updateOfflineBanner();
+        if (dateIso === activeDateIso) {
+            setSaveButtonState("idle");
+        }
 
         showToast("🗑️ Editan berhasil dihapus. Konten kembali ke awal.");
         fadeTransition("sirahCardContent", () => {
-            applyDefaultSirahView();
+            if (dateIso === activeDateIso) {
+                applyDefaultSirahView();
+            }
         });
     } catch (err) {
         console.error("Gagal mereset teks:", err);
         showToast("❌ Gagal menghapus editan di server!", "error");
+    } finally {
+        isResetting = false;
+        resetBtn.disabled = false;
+        resetBtn.classList.remove("opacity-50");
     }
 });
 
@@ -912,6 +1138,7 @@ function closeEditingBar() {
         editingBar.classList.add("hidden");
         editingBar.style.bottom = "0px";
     }
+    document.body.classList.remove("is-editing-text");
     currentEditable = null;
 }
 
@@ -920,11 +1147,12 @@ function closeEditingBar() {
 // ============================================================
 const THEME_CHECK_ICON = `<svg class="theme-chip-check" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7"></path></svg>`;
 
-function applyThemeToCanvas(themeOrPalette) {
+function applyThemeToCanvas(themeOrPalette, options) {
     const captureArea = document.getElementById("captureArea");
     const watermarkEl = document.getElementById("canvasWatermark");
     if (!captureArea || !themeOrPalette) return;
 
+    const debounceWatermark = Boolean(options && options.debounceWatermark);
     const palette = themeOrPalette.palette || themeOrPalette;
     captureArea.style.setProperty("--theme-primary", palette.primary);
     captureArea.style.setProperty("--theme-border", palette.border);
@@ -936,6 +1164,11 @@ function applyThemeToCanvas(themeOrPalette) {
     const themeColorMeta = document.querySelector('meta[name="theme-color"]');
     if (themeColorMeta && palette.primary) {
         themeColorMeta.setAttribute("content", palette.primary);
+    }
+
+    if (watermarkDebounceId !== null) {
+        clearTimeout(watermarkDebounceId);
+        watermarkDebounceId = null;
     }
 
     if (!watermarkEl) {
@@ -953,15 +1186,27 @@ function applyThemeToCanvas(themeOrPalette) {
     }
 
     if (window.KHGTTheme && typeof window.KHGTTheme.recolorWatermarkDataUrl === "function") {
-        activeWatermarkPromise = window.KHGTTheme.recolorWatermarkDataUrl(palette.primary, "/back.png")
-            .then((dataUrl) => {
-                if (mySeq === watermarkSeq && watermarkEl) {
-                    watermarkEl.src = dataUrl;
-                }
-            })
-            .catch((err) => {
-                console.warn("Gagal mewarnai ulang watermark:", err);
+        const runRecolor = () =>
+            window.KHGTTheme.recolorWatermarkDataUrl(palette.primary, "/back.png")
+                .then((dataUrl) => {
+                    if (mySeq === watermarkSeq && watermarkEl) {
+                        watermarkEl.src = dataUrl;
+                    }
+                })
+                .catch((err) => {
+                    console.warn("Gagal mewarnai ulang watermark:", err);
+                });
+
+        if (debounceWatermark) {
+            activeWatermarkPromise = new Promise((resolve) => {
+                watermarkDebounceId = setTimeout(() => {
+                    watermarkDebounceId = null;
+                    runRecolor().then(resolve, resolve);
+                }, 120);
             });
+        } else {
+            activeWatermarkPromise = runRecolor();
+        }
     } else {
         activeWatermarkPromise = Promise.resolve();
     }
@@ -1089,7 +1334,7 @@ function renderCuratedSwatches() {
     });
 }
 
-function previewCustomColor(rawHex) {
+function previewCustomColor(rawHex, options) {
     if (!window.KHGTTheme) return;
     const normalized = window.KHGTTheme.normalizeHex(rawHex);
     const hintEl = document.getElementById("customColorHint");
@@ -1100,7 +1345,7 @@ function previewCustomColor(rawHex) {
 
     selectedCustomHex = normalized;
     const palette = window.KHGTTheme.derivePalette(normalized);
-    applyThemeToCanvas({ useOriginalWatermark: false, palette });
+    applyThemeToCanvas({ useOriginalWatermark: false, palette }, options);
     updateSwatchSelection(normalized);
 
     if (hintEl) {
@@ -1208,7 +1453,7 @@ function initThemes() {
                 nameInput.value = "";
                 lastAutoFilledSwatchName = "";
             }
-            previewCustomColor(val);
+            previewCustomColor(val, { debounceWatermark: true });
         });
     }
 
@@ -1384,9 +1629,8 @@ function updateOfflineBanner() {
     banner.classList.remove("hidden");
 }
 
-async function syncPendingDrafts(options) {
+async function syncPendingDrafts() {
     if (isSyncingDrafts || !navigator.onLine) return;
-    const silent = Boolean(options && options.silent);
     const pending = getPendingLocalDrafts();
     if (pending.length === 0) return;
 
@@ -1396,7 +1640,7 @@ async function syncPendingDrafts(options) {
     try {
         for (const item of pending) {
             if (!navigator.onLine) break;
-            const payload = {
+            const rawPayload = {
                 date_iso: item.dateIso,
                 kategori: item.record.kategori || DEFAULT_SIRAH_KATEGORI,
                 judul: item.record.judul || "",
@@ -1405,6 +1649,8 @@ async function syncPendingDrafts(options) {
                 url_sumber: sanitizeUrl(item.record.url_sumber || ""),
                 font_sizes: sanitizeFontSizes(item.record.font_sizes || {})
             };
+            const { payload } = clampPayloadLengths(rawPayload);
+            const mySeq = bumpSaveSeq(item.dateIso);
 
             try {
                 const res = await fetch("/api/sirah-simpan", {
@@ -1412,17 +1658,23 @@ async function syncPendingDrafts(options) {
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(payload)
                 });
+                if (res.status === 400 || res.status === 422) {
+                    console.warn("Draft offline tidak valid dan dilewati:", item.dateIso, res.status);
+                    continue;
+                }
                 if (!res.ok) continue;
 
-                writeLocalSirah(item.dateIso, {
-                    ...payload,
-                    synced: true,
-                    updated_at: Date.now()
-                });
-                syncedCount += 1;
+                if (saveSeqByDate.get(item.dateIso) === mySeq) {
+                    writeLocalSirah(item.dateIso, {
+                        ...payload,
+                        synced: true,
+                        updated_at: Date.now()
+                    });
+                    syncedCount += 1;
 
-                if (item.dateIso === activeDateIso) {
-                    setSaveButtonState("idle");
+                    if (item.dateIso === activeDateIso) {
+                        setSaveButtonState("idle");
+                    }
                 }
             } catch (_) {
                 // Hentikan bila jaringan kembali putus di tengah sinkronisasi
@@ -1430,7 +1682,7 @@ async function syncPendingDrafts(options) {
             }
         }
 
-        if (syncedCount > 0 && (!silent || syncedCount > 0)) {
+        if (syncedCount > 0) {
             const label = syncedCount === 1
                 ? "☁️ 1 catatan offline berhasil disinkronkan!"
                 : `☁️ ${syncedCount} catatan offline berhasil disinkronkan!`;
@@ -1451,13 +1703,20 @@ function flushPendingAutoSaveOnLeave() {
     pendingSaveDateIso = null;
 
     const payload = readCurrentDomPayload(targetDate);
+    const mySeq = bumpSaveSeq(targetDate);
     writeLocalSirah(targetDate, {
         ...payload,
         synced: false,
         updated_at: Date.now()
     });
 
-    if (!navigator.onLine) return;
+    if (!navigator.onLine) {
+        if (targetDate === activeDateIso) {
+            setSaveButtonState("retry");
+        }
+        updateOfflineBanner();
+        return;
+    }
 
     try {
         fetch("/api/sirah-simpan", {
@@ -1467,18 +1726,31 @@ function flushPendingAutoSaveOnLeave() {
             keepalive: true
         })
             .then((res) => {
+                if (saveSeqByDate.get(targetDate) !== mySeq) return;
                 if (res && res.ok) {
                     writeLocalSirah(targetDate, {
                         ...payload,
                         synced: true,
                         updated_at: Date.now()
                     });
+                    if (targetDate === activeDateIso && !autoSaveTimeout) {
+                        setSaveButtonState("idle");
+                    }
+                    updateOfflineBanner();
+                } else if (targetDate === activeDateIso && !autoSaveTimeout) {
+                    setSaveButtonState("retry");
                 }
             })
             .catch(() => {
+                if (saveSeqByDate.get(targetDate) === mySeq && targetDate === activeDateIso && !autoSaveTimeout) {
+                    setSaveButtonState("retry");
+                }
                 // Draft tetap aman di localStorage untuk disinkronkan nanti
             });
     } catch (_) {
+        if (targetDate === activeDateIso && !autoSaveTimeout) {
+            setSaveButtonState("retry");
+        }
         // Draft tetap aman di localStorage
     }
 }
@@ -1489,10 +1761,14 @@ async function prefetchOfflineDateWindow() {
     const todayIso = formatDateISO(new Date());
     try {
         if (localStorage.getItem(PREFETCH_STAMP_KEY) === todayIso) {
-            return;
+            const cache = await caches.open(DATE_CACHE_NAME);
+            const hasToday = await cache.match(`/api/date/${encodeURIComponent(todayIso)}`);
+            if (hasToday) {
+                return;
+            }
         }
     } catch (_) {
-        // Lanjutkan prefetch meski localStorage tidak tersedia
+        // Lanjutkan prefetch meski localStorage atau cek cache gagal
     }
 
     const startDate = new Date();
@@ -1713,11 +1989,15 @@ function initPwa() {
             flushPendingAutoSaveOnLeave();
         } else if (document.visibilityState === "visible") {
             handleDayRolloverOnResume();
+            if (!autoSaveTimeout && !isSavingActive) {
+                const activeLocal = readLocalSirah(activeDateIso);
+                setSaveButtonState(activeLocal && activeLocal.synced === false ? "retry" : "idle");
+            }
             if (swRegistration && navigator.onLine) {
                 swRegistration.update().catch(() => {});
             }
             if (navigator.onLine) {
-                syncPendingDrafts({ silent: true });
+                syncPendingDrafts();
             }
         }
     });
@@ -1751,6 +2031,14 @@ function syncEditingBarViewport() {
     const vv = window.visualViewport;
     const offset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
     editingBar.style.bottom = `${offset}px`;
+
+    if (currentEditable) {
+        const editRect = currentEditable.getBoundingClientRect();
+        const barRect = editingBar.getBoundingClientRect();
+        if (editRect.bottom > barRect.top - 8) {
+            currentEditable.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+    }
 }
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -1773,7 +2061,7 @@ window.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    syncPendingDrafts({ silent: true });
+    syncPendingDrafts();
     scheduleOfflinePrefetch();
 
     const autoFitBtn = document.getElementById("autoFitTextBtn");
@@ -1794,6 +2082,24 @@ window.addEventListener("DOMContentLoaded", () => {
     // ==========================================
     const editingBar = document.getElementById("editingBar");
     const editableIds = ["uiSirahKategori", "uiSirahJudul", "uiSirahKonten", "uiSirahSumber"];
+    const singleLineIds = new Set(["uiSirahKategori", "uiSirahJudul", "uiSirahSumber"]);
+
+    function insertPlainTextAtCursor(text) {
+        if (typeof document.execCommand === "function" && document.queryCommandSupported && document.queryCommandSupported("insertText")) {
+            document.execCommand("insertText", false, text);
+            return;
+        }
+        const sel = window.getSelection ? window.getSelection() : null;
+        if (!sel || sel.rangeCount === 0) return;
+        const range = sel.getRangeAt(0);
+        range.deleteContents();
+        const node = document.createTextNode(text);
+        range.insertNode(node);
+        range.setStartAfter(node);
+        range.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(range);
+    }
 
     editableIds.forEach((id) => {
         const el = document.getElementById(id);
@@ -1801,10 +2107,38 @@ window.addEventListener("DOMContentLoaded", () => {
 
         el.addEventListener("focus", () => {
             currentEditable = el;
+            document.body.classList.add("is-editing-text");
             editingBar.classList.remove("hidden");
             syncEditingBarViewport();
             updateFormatButtonStates();
+            setTimeout(() => {
+                if (currentEditable === el && typeof el.scrollIntoView === "function") {
+                    el.scrollIntoView({ block: "center", behavior: "smooth" });
+                }
+            }, 120);
         });
+
+        el.addEventListener("paste", (e) => {
+            e.preventDefault();
+            const clipboard = e.clipboardData || window.clipboardData;
+            const rawText = clipboard ? clipboard.getData("text/plain") : "";
+            const cleanText = singleLineIds.has(id)
+                ? rawText.replace(/\r?\n+/g, " ").trim()
+                : rawText;
+            if (cleanText) {
+                insertPlainTextAtCursor(cleanText);
+                triggerAutoSave();
+                scheduleOverflowCheck();
+            }
+        });
+
+        if (singleLineIds.has(id)) {
+            el.addEventListener("keydown", (e) => {
+                if (e.key === "Enter") {
+                    e.preventDefault();
+                }
+            });
+        }
     });
 
     if (window.visualViewport) {
@@ -1818,16 +2152,38 @@ window.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    document.addEventListener("pointerdown", (e) => {
+    function isInsideEditableOrBar(target) {
+        if (!target) return false;
         const clickedInEditable = editableIds.some((id) => {
             const el = document.getElementById(id);
-            return el && el.contains(e.target);
+            return el && el.contains(target);
         });
-        const clickedInBar = editingBar.contains(e.target);
+        return clickedInEditable || editingBar.contains(target);
+    }
 
-        if (!clickedInEditable && !clickedInBar) {
+    document.addEventListener("pointerdown", (e) => {
+        if (editingBar.classList.contains("hidden") || isInsideEditableOrBar(e.target)) {
+            outsidePointerStart = null;
+            return;
+        }
+        outsidePointerStart = { x: e.clientX, y: e.clientY };
+    });
+
+    document.addEventListener("pointercancel", () => {
+        outsidePointerStart = null;
+    });
+
+    document.addEventListener("pointerup", (e) => {
+        if (!outsidePointerStart) return;
+        const dist = Math.hypot(e.clientX - outsidePointerStart.x, e.clientY - outsidePointerStart.y);
+        outsidePointerStart = null;
+        if (dist < 10 && !isInsideEditableOrBar(e.target)) {
+            if (currentEditable && document.activeElement === currentEditable) {
+                currentEditable.blur();
+            }
             editingBar.classList.add("hidden");
             editingBar.style.bottom = "0px";
+            document.body.classList.remove("is-editing-text");
             currentEditable = null;
         }
     });
@@ -1848,16 +2204,24 @@ window.addEventListener("DOMContentLoaded", () => {
     function ubahUkuranInline(action) {
         if (!currentEditable) return;
         const style = window.getComputedStyle(currentEditable, null).getPropertyValue("font-size");
-        const currentSize = parseFloat(style);
-        const newSize = action === "up"
+        const currentSize = parseFloat(style) || 16;
+        const fieldKey = ELEMENT_FIELD_MAP[currentEditable.id];
+        const prevCanonical = (fieldKey && currentFontSizes[fieldKey]) || pxToCanonicalFontSize(currentSize);
+        const targetDisplayPx = action === "up"
             ? Math.min(currentSize + 2, 48)
             : Math.max(currentSize - 2, 8);
-        const rounded = Math.round(newSize);
-        currentEditable.style.fontSize = `${rounded}px`;
+        const candidateCanonical = pxToCanonicalFontSize(targetDisplayPx);
+        let nextCanonical = candidateCanonical;
+        if (action === "up" && candidateCanonical <= prevCanonical) {
+            nextCanonical = Math.min(48, prevCanonical + 1);
+        } else if (action === "down" && candidateCanonical >= prevCanonical) {
+            nextCanonical = Math.max(8, prevCanonical - 1);
+        }
 
-        const fieldKey = ELEMENT_FIELD_MAP[currentEditable.id];
         if (fieldKey) {
-            currentFontSizes[fieldKey] = rounded;
+            applyFieldFontSize(fieldKey, currentEditable, nextCanonical);
+        } else {
+            currentEditable.style.fontSize = `max(8px, ${Number(((nextCanonical / 900) * 100).toFixed(3))}cqw)`;
         }
         triggerAutoSave();
         scheduleOverflowCheck();

@@ -175,3 +175,15 @@ test("corrupted localStorage recovers safely to default blue", () => {
     assert.equal(recovered.customThemes[0].id, "ok1");
     assert.equal(recovered.customThemes[0].baseHex, "#7f1d1d");
 });
+
+test("theme module keeps expected API surface and caps watermark cache via LRU", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    assert.equal(typeof theme.recolorWatermarkDataUrl, "function");
+    assert.equal(typeof theme.derivePalette, "function");
+    assert.equal(typeof theme.loadThemeState, "function");
+    assert.equal(typeof theme.saveThemeState, "function");
+    const src = fs.readFileSync(path.join(__dirname, "..", "public", "theme.js"), "utf8");
+    assert.ok(src.includes("MAX_WATERMARK_CACHE = 12"), "watermarkCache should be capped at 12");
+    assert.ok(src.includes("watermarkCache.keys().next().value"), "Should evict oldest LRU entry");
+});
