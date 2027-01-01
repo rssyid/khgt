@@ -12,6 +12,8 @@ let activeWatermarkPromise = Promise.resolve();
 let isCustomPanelOpen = false;
 let selectedCustomHex = "#0b4f8a";
 let lastAutoFilledSwatchName = "";
+let overflowRafId = null;
+let deferredInstallPrompt = null;
 
 const namaBulanMasehi = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -231,6 +233,95 @@ function applyFontSizes(sizes) {
             el.style.fontSize = `${clean[fieldKey]}px`;
         }
     });
+    scheduleOverflowCheck();
+}
+
+function isCanvasOverflowing() {
+    const captureArea = document.getElementById("captureArea");
+    const skeleton = document.getElementById("sirahSkeleton");
+    if (!captureArea) return false;
+    if (skeleton && !skeleton.classList.contains("hidden")) return false;
+
+    if (captureArea.scrollHeight > captureArea.clientHeight + 2) {
+        return true;
+    }
+
+    const card = captureArea.querySelector(".sirah-card");
+    if (card) {
+        const areaRect = captureArea.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        const borderBottom = parseFloat(window.getComputedStyle(captureArea).borderBottomWidth) || 0;
+        if (cardRect.bottom > areaRect.bottom - borderBottom - 2) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function checkCanvasOverflow() {
+    const banner = document.getElementById("canvasOverflowWarning");
+    if (!banner) return;
+    banner.classList.toggle("hidden", !isCanvasOverflowing());
+}
+
+function scheduleOverflowCheck() {
+    if (overflowRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(overflowRafId);
+    }
+    if (typeof requestAnimationFrame === "function") {
+        overflowRafId = requestAnimationFrame(() => {
+            overflowRafId = null;
+            checkCanvasOverflow();
+        });
+    } else {
+        checkCanvasOverflow();
+    }
+}
+
+function autoFitSirahText() {
+    const kontenEl = document.getElementById("uiSirahKonten");
+    const judulEl = document.getElementById("uiSirahJudul");
+    if (!kontenEl && !judulEl) return;
+
+    let changed = false;
+    for (let step = 0; step < 16; step += 1) {
+        if (!isCanvasOverflowing()) break;
+
+        if (kontenEl) {
+            const curSize = parseFloat(window.getComputedStyle(kontenEl).fontSize) || 14;
+            if (curSize > 10) {
+                const nextSize = Math.max(10, Math.round(curSize - 2));
+                kontenEl.style.fontSize = `${nextSize}px`;
+                currentFontSizes.konten = nextSize;
+                changed = true;
+                continue;
+            }
+        }
+
+        if (judulEl) {
+            const curTitleSize = parseFloat(window.getComputedStyle(judulEl).fontSize) || 18;
+            if (curTitleSize > 14) {
+                const nextTitleSize = Math.max(14, Math.round(curTitleSize - 2));
+                judulEl.style.fontSize = `${nextTitleSize}px`;
+                currentFontSizes.judul = nextTitleSize;
+                changed = true;
+                continue;
+            }
+        }
+
+        break;
+    }
+
+    checkCanvasOverflow();
+    if (changed) {
+        triggerAutoSave();
+    }
+
+    if (!isCanvasOverflowing()) {
+        showToast("Ukuran teks diperkecil agar pas di bingkai.");
+    } else {
+        showToast("Teks masih terlalu panjang — mohon ringkas sedikit.", "error");
+    }
 }
 
 function updateSumberButton(url) {
@@ -251,6 +342,7 @@ function applyDefaultSirahView() {
     document.getElementById("uiSirahSumber").innerText = DEFAULT_SIRAH_SUMBER;
     updateSumberButton(null);
     applyFontSizes({});
+    scheduleOverflowCheck();
 }
 
 function applySirahDataToView(data) {
@@ -260,6 +352,7 @@ function applySirahDataToView(data) {
     document.getElementById("uiSirahSumber").innerText = data.sumber || "";
     updateSumberButton(data.url_sumber || "");
     applyFontSizes(data.font_sizes || {});
+    scheduleOverflowCheck();
 }
 
 function readCurrentDomPayload(dateIso) {
@@ -482,6 +575,7 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
             document.getElementById("uiSirahKonten").innerHTML = aiPayload.konten_html;
             document.getElementById("uiSirahSumber").innerText = aiPayload.sumber;
             updateSumberButton(aiPayload.url_sumber);
+            scheduleOverflowCheck();
 
             if (data._cached) {
                 showToast("⚡ Sirah dimuat instan dari cache database!");
@@ -499,6 +593,7 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
         content.classList.remove("hidden");
         btn.disabled = false;
         btn.classList.remove("opacity-50", "cursor-not-allowed");
+        scheduleOverflowCheck();
     }
 });
 
@@ -525,9 +620,32 @@ function hideEditingFocusBeforeCapture() {
     if (activeEl && activeEl.isContentEditable) {
         activeEl.blur();
     }
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.rangeCount > 0) {
+        sel.removeAllRanges();
+    }
     const editingBar = document.getElementById("editingBar");
     if (editingBar) {
         editingBar.classList.add("hidden");
+        editingBar.style.bottom = "0px";
+    }
+}
+
+function setExportButtonBusy(btn, busy, busyLabel) {
+    if (!btn) return;
+    if (busy) {
+        if (!btn.dataset.idleHtml) {
+            btn.dataset.idleHtml = btn.innerHTML;
+        }
+        btn.disabled = true;
+        btn.classList.add("opacity-75");
+        btn.innerHTML = `${SAVE_ICON_SPIN}<span>${busyLabel}</span>`;
+    } else {
+        if (btn.dataset.idleHtml) {
+            btn.innerHTML = btn.dataset.idleHtml;
+        }
+        btn.classList.remove("opacity-75");
+        btn.disabled = false;
     }
 }
 
@@ -537,6 +655,12 @@ async function captureCanvasPng() {
     }
     hideEditingFocusBeforeCapture();
     await activeWatermarkPromise;
+    if (document.fonts && document.fonts.ready) {
+        await Promise.race([
+            document.fonts.ready,
+            new Promise((resolve) => setTimeout(resolve, 1500))
+        ]);
+    }
     const targetElement = document.getElementById("captureArea");
     return htmlToImage.toPng(targetElement, {
         pixelRatio: 2,
@@ -549,7 +673,7 @@ async function captureCanvasPng() {
 
 document.getElementById("copyBtn").addEventListener("click", async () => {
     const btn = document.getElementById("copyBtn");
-    btn.disabled = true;
+    setExportButtonBusy(btn, true, "Menyalin...");
 
     try {
         const dataUrl = await captureCanvasPng();
@@ -571,13 +695,13 @@ document.getElementById("copyBtn").addEventListener("click", async () => {
         console.error("Gagal memproses gambar:", error);
         showToast("❌ Gagal menyalin gambar!", "error");
     } finally {
-        btn.disabled = false;
+        setExportButtonBusy(btn, false);
     }
 });
 
 document.getElementById("saveImgBtn").addEventListener("click", async () => {
     const btn = document.getElementById("saveImgBtn");
-    btn.disabled = true;
+    setExportButtonBusy(btn, true, "Menyiapkan...");
 
     try {
         const dataUrl = await captureCanvasPng();
@@ -590,13 +714,13 @@ document.getElementById("saveImgBtn").addEventListener("click", async () => {
         console.error("Gagal save gambar:", err);
         showToast("❌ Gagal menyimpan gambar!", "error");
     } finally {
-        btn.disabled = false;
+        setExportButtonBusy(btn, false);
     }
 });
 
 document.getElementById("shareWaBtn").addEventListener("click", async () => {
     const btn = document.getElementById("shareWaBtn");
-    btn.disabled = true;
+    setExportButtonBusy(btn, true, "Menyiapkan...");
 
     try {
         const dataUrl = await captureCanvasPng();
@@ -625,7 +749,7 @@ document.getElementById("shareWaBtn").addEventListener("click", async () => {
         console.error("Gagal share:", err);
         showToast("❌ Gagal membagikan gambar!", "error");
     } finally {
-        btn.disabled = false;
+        setExportButtonBusy(btn, false);
     }
 });
 
@@ -635,6 +759,7 @@ document.getElementById("shareWaBtn").addEventListener("click", async () => {
 function triggerAutoSave() {
     pendingSaveDateIso = activeDateIso;
     setSaveButtonState("waiting");
+    scheduleOverflowCheck();
 
     clearTimeout(autoSaveTimeout);
     const targetDate = pendingSaveDateIso;
@@ -743,8 +868,13 @@ function closeEditingBar() {
     if (currentEditable) {
         currentEditable.blur();
     }
+    const sel = window.getSelection ? window.getSelection() : null;
+    if (sel && sel.rangeCount > 0) {
+        sel.removeAllRanges();
+    }
     if (editingBar) {
         editingBar.classList.add("hidden");
+        editingBar.style.bottom = "0px";
     }
     currentEditable = null;
 }
@@ -766,6 +896,11 @@ function applyThemeToCanvas(themeOrPalette) {
     captureArea.style.setProperty("--theme-tint-bg", palette.tintBg);
     captureArea.style.setProperty("--theme-card-border", palette.cardBorder);
     captureArea.style.setProperty("--theme-focus-outline", palette.focusOutline);
+
+    const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeColorMeta && palette.primary) {
+        themeColorMeta.setAttribute("content", palette.primary);
+    }
 
     if (!watermarkEl) {
         activeWatermarkPromise = Promise.resolve();
@@ -1141,9 +1276,91 @@ document.addEventListener("keydown", (e) => {
     }
 });
 
+function initPwa() {
+    if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+            navigator.serviceWorker
+                .register("/sw.js", { updateViaCache: "none" })
+                .catch((err) => {
+                    console.warn("Registrasi Service Worker gagal:", err);
+                });
+        });
+    }
+
+    const installBtn = document.getElementById("installAppBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (installBtn) installBtn.classList.remove("hidden");
+    });
+
+    if (installBtn) {
+        installBtn.addEventListener("click", async () => {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            try {
+                const choice = await deferredInstallPrompt.userChoice;
+                if (choice && choice.outcome === "accepted") {
+                    installBtn.classList.add("hidden");
+                }
+            } finally {
+                deferredInstallPrompt = null;
+            }
+        });
+    }
+
+    window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        if (installBtn) installBtn.classList.add("hidden");
+        showToast("Aplikasi KHGT berhasil dipasang!");
+    });
+}
+
+function updateFormatButtonStates() {
+    document.querySelectorAll(".edit-fmt-btn").forEach((btn) => {
+        const command = btn.getAttribute("data-command");
+        let active = false;
+        if (command) {
+            try {
+                active = Boolean(document.queryCommandState(command));
+            } catch (_) {
+                active = false;
+            }
+        }
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+    });
+}
+
+function syncEditingBarViewport() {
+    const editingBar = document.getElementById("editingBar");
+    if (!editingBar) return;
+    if (!window.visualViewport || editingBar.classList.contains("hidden")) {
+        editingBar.style.bottom = "0px";
+        return;
+    }
+    const vv = window.visualViewport;
+    const offset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+    editingBar.style.bottom = `${offset}px`;
+}
+
 window.addEventListener("DOMContentLoaded", () => {
     initThemes();
+    initPwa();
     loadDateData(currentDate);
+
+    const autoFitBtn = document.getElementById("autoFitTextBtn");
+    if (autoFitBtn) {
+        autoFitBtn.addEventListener("click", autoFitSirahText);
+    }
+
+    const captureArea = document.getElementById("captureArea");
+    if (captureArea && typeof ResizeObserver !== "undefined") {
+        const ro = new ResizeObserver(scheduleOverflowCheck);
+        ro.observe(captureArea);
+    } else {
+        window.addEventListener("resize", scheduleOverflowCheck);
+    }
 
     // ==========================================
     // FIXED EDITING BAR (Ramah Orang Tua)
@@ -1158,10 +1375,23 @@ window.addEventListener("DOMContentLoaded", () => {
         el.addEventListener("focus", () => {
             currentEditable = el;
             editingBar.classList.remove("hidden");
+            syncEditingBarViewport();
+            updateFormatButtonStates();
         });
     });
 
-    document.addEventListener("mousedown", (e) => {
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener("resize", syncEditingBarViewport);
+        window.visualViewport.addEventListener("scroll", syncEditingBarViewport);
+    }
+
+    document.addEventListener("selectionchange", () => {
+        if (currentEditable) {
+            updateFormatButtonStates();
+        }
+    });
+
+    document.addEventListener("pointerdown", (e) => {
         const clickedInEditable = editableIds.some((id) => {
             const el = document.getElementById(id);
             return el && el.contains(e.target);
@@ -1170,6 +1400,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
         if (!clickedInEditable && !clickedInBar) {
             editingBar.classList.add("hidden");
+            editingBar.style.bottom = "0px";
             currentEditable = null;
         }
     });
@@ -1177,10 +1408,13 @@ window.addEventListener("DOMContentLoaded", () => {
     document.getElementById("editingBarClose").addEventListener("click", closeEditingBar);
 
     document.querySelectorAll(".edit-fmt-btn").forEach((btn) => {
-        btn.addEventListener("mousedown", (e) => {
+        btn.addEventListener("pointerdown", (e) => {
             e.preventDefault();
             const command = btn.getAttribute("data-command");
             document.execCommand(command, false, null);
+            updateFormatButtonStates();
+            triggerAutoSave();
+            scheduleOverflowCheck();
         });
     });
 
@@ -1199,13 +1433,14 @@ window.addEventListener("DOMContentLoaded", () => {
             currentFontSizes[fieldKey] = rounded;
         }
         triggerAutoSave();
+        scheduleOverflowCheck();
     }
 
-    document.getElementById("sizeUpBtn").addEventListener("mousedown", (e) => {
+    document.getElementById("sizeUpBtn").addEventListener("pointerdown", (e) => {
         e.preventDefault();
         ubahUkuranInline("up");
     });
-    document.getElementById("sizeDownBtn").addEventListener("mousedown", (e) => {
+    document.getElementById("sizeDownBtn").addEventListener("pointerdown", (e) => {
         e.preventDefault();
         ubahUkuranInline("down");
     });

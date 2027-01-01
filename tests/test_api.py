@@ -271,9 +271,13 @@ class TestApiEndpoints(unittest.TestCase):
 
     def test_local_static_serving_and_path_guards(self):
         self.assertEqual(self.client.get("/").status_code, 200)
+        self.assertEqual(self.client.get("/tailwind.css").status_code, 200)
         self.assertEqual(self.client.get("/styles.css").status_code, 200)
         self.assertEqual(self.client.get("/theme.js").status_code, 200)
         self.assertEqual(self.client.get("/app.js").status_code, 200)
+        self.assertEqual(self.client.get("/manifest.json").status_code, 200)
+        self.assertEqual(self.client.get("/sw.js").status_code, 200)
+        self.assertEqual(self.client.get("/icons/icon-192.png").status_code, 200)
         self.assertEqual(self.client.get("/back.png").status_code, 200)
         self.assertEqual(self.client.get("/api/tidak-ada").status_code, 404)
         self.assertEqual(self.client.get("/../requirements.txt").status_code, 404)
