@@ -172,16 +172,16 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
     assert.ok(html.includes('min="2025-06-26"'), "datePicker should set min date");
     assert.ok(html.includes('max="2070-02-11"'), "datePicker should set max date");
     for (const label of [
-        'aria-label="Kategori Sirah"',
-        'aria-label="Judul Peristiwa Sirah"',
-        'aria-label="Isi Ringkasan Sirah"',
-        'aria-label="Sumber atau Kitab Rujukan"',
+        'aria-label="Kategori sirah"',
+        'aria-label="Judul peristiwa sirah"',
+        'aria-label="Isi ringkasan sirah"',
+        'aria-label="Sumber atau kitab rujukan"',
     ]) {
         assert.ok(html.includes(label), `Missing editable accessibility label: ${label}`);
     }
 
     const sw = fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf8");
-    assert.ok(sw.includes('"khgt-shell-v3"'), "sw.js should bump shell cache to v3");
+    assert.ok(sw.includes('"khgt-shell-v4"'), "sw.js should bump shell cache to v4");
     assert.ok(sw.includes("isImmutableShellAsset"), "sw.js should serve immutable assets cache-first");
     assert.ok(sw.includes("res && res.ok"), "sw.js should only accept ok network responses before caching/returning");
 
@@ -214,5 +214,35 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
         "debounceWatermark",
     ]) {
         assert.ok(appJs.includes(token), `app.js missing audit fix token: ${token}`);
+    }
+});
+
+test("bahasa-indonesia-plain copy rules hold across manifest, HTML, and app.js", () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, "manifest.json"), "utf8"));
+    const manifestTexts = [
+        manifest.description,
+        ...(manifest.shortcuts || []).flatMap((s) => [s.name, s.short_name, s.description]),
+        ...(manifest.screenshots || []).map((s) => s.label),
+    ].filter(Boolean);
+    for (const text of manifestTexts) {
+        assert.equal(text.includes("&"), false, `manifest.json copy should not contain "&": ${text}`);
+    }
+
+    const html = fs.readFileSync(path.join(PUBLIC_DIR, "index.html"), "utf8");
+    const offlineBannerMatch = html.match(/id="offlineBannerText"[^>]*>([\s\S]*?)<\/span>/);
+    assert.ok(offlineBannerMatch, "#offlineBannerText missing in index.html");
+    assert.equal(offlineBannerMatch[1].includes("&amp;"), false, "#offlineBannerText should not use &amp;");
+    assert.ok(offlineBannerMatch[1].includes("tanpa internet"), "#offlineBannerText should use plain Indonesian");
+
+    const appJs = fs.readFileSync(path.join(PUBLIC_DIR, "app.js"), "utf8");
+    assert.ok(appJs.includes("26 Juni 2025 sampai 11 Februari 2070"), "Date range should use 'sampai'");
+    assert.ok(appJs.includes("Tenang,"), "Offline/error messages should keep a reassuring tone");
+    for (const forbidden of [
+        "Desktop fallback",
+        "cache database",
+        "tidak mendukung clip",
+        "Maks. 6 Warna",
+    ]) {
+        assert.equal(appJs.includes(forbidden), false, `app.js should replace jargon/old copy: ${forbidden}`);
     }
 });

@@ -63,14 +63,14 @@ def validate_iso_date(date_str: str) -> str:
     if not ISO_DATE_RE.match(cleaned):
         raise HTTPException(
             status_code=400,
-            detail="Format tanggal tidak valid (gunakan YYYY-MM-DD)",
+            detail="Format tanggal belum sesuai. Gunakan format YYYY-MM-DD.",
         )
     try:
         datetime.date.fromisoformat(cleaned)
     except ValueError as exc:
         raise HTTPException(
             status_code=400,
-            detail="Tanggal kalender tidak valid",
+            detail="Tanggal kalender tidak ditemukan. Periksa kembali tanggal yang dipilih.",
         ) from exc
     return cleaned
 
@@ -80,14 +80,14 @@ def validate_hijri_params(bulan: str, tanggal: str) -> tuple[str, int, str]:
     normalized_month = " ".join((bulan or "").strip().lower().split())
     canonical_bulan = HIJRI_MONTH_ALIASES.get(normalized_month)
     if not canonical_bulan:
-        raise HTTPException(status_code=400, detail="Nama bulan Hijriah tidak valid")
+        raise HTTPException(status_code=400, detail="Nama bulan Hijriah tidak dikenali.")
 
     day_str = (tanggal or "").strip()
     if not day_str.isdigit():
-        raise HTTPException(status_code=400, detail="Tanggal Hijriah harus berupa angka 1-30")
+        raise HTTPException(status_code=400, detail="Tanggal Hijriah harus berupa angka 1 sampai 30.")
     day_int = int(day_str)
     if day_int < 1 or day_int > 30:
-        raise HTTPException(status_code=400, detail="Tanggal Hijriah harus di antara 1 sampai 30")
+        raise HTTPException(status_code=400, detail="Tanggal Hijriah harus antara 1 sampai 30.")
 
     hijri_key = f"{canonical_bulan.lower()}_{day_int}"
     return canonical_bulan, day_int, hijri_key

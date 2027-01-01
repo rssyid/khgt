@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Kalender Hijriah Global Tunggal</title>
-    <meta name="description" content="Kalender Hijriah &amp; Masehi harian dengan Sirah Nabawiyah AI siap dibagikan ke WhatsApp.">
+    <meta name="description" content="Kalender Hijriah dan Masehi harian berisi ringkasan Sirah Nabawiyah dari AI, siap dibagikan ke WhatsApp.">
     <meta name="theme-color" content="#2c2677">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -27,7 +27,7 @@
     <div id="offlineBanner" role="status" aria-live="polite" class="pwa-banner pwa-banner-offline hidden w-full max-w-[900px] mb-4">
         <div class="flex items-center gap-2.5 text-sm font-semibold">
             <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 5.636a9 9 0 010 12.728m-2.829-2.829a5 5 0 000-7.07m-4.243 4.243a1 1 0 111.414 1.414M3 3l18 18"></path></svg>
-            <span id="offlineBannerText">Mode Offline — Kalender tersimpan &amp; ekspor gambar tetap bisa dipakai. AI &amp; sinkronisasi butuh internet.</span>
+            <span id="offlineBannerText">Sedang tanpa internet. Kalender yang tersimpan dan simpan gambar tetap bisa digunakan. Fitur AI membutuhkan internet.</span>
         </div>
     </div>
 
@@ -35,11 +35,11 @@
     <div id="swUpdateBanner" role="status" aria-live="polite" class="pwa-banner pwa-banner-update hidden w-full max-w-[900px] mb-4">
         <div class="flex items-center gap-2.5 text-sm font-semibold">
             <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 014.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
-            <span>Versi baru aplikasi KHGT sudah siap dipakai.</span>
+            <span>Pembaruan aplikasi KHGT sudah tersedia.</span>
         </div>
         <div class="flex items-center gap-2">
             <button type="button" id="swUpdateDismissBtn" class="pwa-banner-btn pwa-banner-btn-secondary">Nanti</button>
-            <button type="button" id="swUpdateReloadBtn" class="pwa-banner-btn pwa-banner-btn-primary">Muat Ulang</button>
+            <button type="button" id="swUpdateReloadBtn" class="pwa-banner-btn pwa-banner-btn-primary">Muat ulang</button>
         </div>
     </div>
 
@@ -59,7 +59,7 @@
                     <svg class="w-4 h-4 text-gray-500" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                 </button>
                 <button type="button" id="todayBtn" class="pwa-today-btn hidden flex items-center justify-center h-11 px-3.5 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap" title="Kembali ke tanggal hari ini">
-                    Hari Ini
+                    Hari ini
                 </button>
             </div>
             
@@ -71,15 +71,15 @@
                 </button>
                 <button type="button" id="simpanTeksBtn" class="flex items-center justify-center gap-2 h-11 px-4 bg-[#7c3aed] hover:bg-[#6d28d9] text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                     <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>
-                    Simpan Teks
+                    Simpan teks
                 </button>
                 <button type="button" id="cekSumberBtn" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-[#065f46] hover:bg-[#047857] text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap hidden">
                     <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg>
-                    Cek Sumber
+                    Cek sumber
                 </button>
-                <button type="button" id="resetTeksBtn" class="flex items-center justify-center gap-1.5 h-11 px-3.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap" title="Hapus editan tanggal ini dan kembalikan teks awal">
+                <button type="button" id="resetTeksBtn" class="flex items-center justify-center gap-1.5 h-11 px-3.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap" title="Hapus teks yang diubah pada tanggal ini dan kembalikan seperti semula">
                     <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                    Reset Teks
+                    Reset teks
                 </button>
             </div>
         </div>
@@ -89,11 +89,11 @@
 
         <!-- Baris 2: Pilihan Warna & Template Kalender -->
         <div id="themeRow" class="flex flex-wrap gap-2.5 items-center w-full">
-            <span class="toolbar-section-label text-xs text-gray-500 font-bold uppercase tracking-wider whitespace-nowrap">Warna Kalender:</span>
-            <div id="themeList" class="flex flex-wrap gap-2 items-center" role="group" aria-label="Pilihan template warna kalender"></div>
+            <span class="toolbar-section-label text-xs text-gray-500 font-bold uppercase tracking-wider whitespace-nowrap">Warna kalender:</span>
+            <div id="themeList" class="flex flex-wrap gap-2 items-center" role="group" aria-label="Pilihan warna kalender"></div>
             <button type="button" id="addThemeBtn" aria-expanded="false" aria-controls="customThemePanel" class="flex items-center justify-center gap-1.5 h-11 px-4 bg-gray-50 hover:bg-gray-100 border border-dashed border-gray-300 text-gray-700 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                 <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 5v14m-7-7h14"></path></svg>
-                <span id="addThemeBtnLabel">Tambah Warna</span>
+                <span id="addThemeBtnLabel">Tambah warna</span>
             </button>
             <button type="button" id="deleteThemeBtn" class="hidden ml-auto flex items-center justify-center gap-1.5 h-11 px-3.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-xl font-bold text-sm whitespace-nowrap">
                 <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
@@ -101,26 +101,26 @@
             </button>
         </div>
 
-        <!-- Panel Inline Tambah Template Warna (Kanvas di bawah tetap terlihat untuk pratinjau langsung) -->
+        <!-- Panel Inline Tambah Pilihan Warna (Kanvas di bawah tetap terlihat) -->
         <div id="customThemePanel" class="hidden w-full bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col gap-3">
             <div class="flex flex-col gap-0.5">
-                <h2 class="text-sm font-bold text-gray-800">Tambah Template Warna</h2>
-                <p class="text-xs text-gray-600">Pilih warna di bawah — kalender langsung berubah sebagai pratinjau.</p>
+                <h2 class="text-sm font-bold text-gray-800">Tambah pilihan warna</h2>
+                <p class="text-xs text-gray-600">Pilih warna di bawah ini. Tampilan kalender akan langsung berubah.</p>
             </div>
 
-            <div id="customSwatchGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" role="group" aria-label="Pilihan warna standar siap ketuk"></div>
+            <div id="customSwatchGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" role="group" aria-label="Pilihan warna siap pakai"></div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div class="flex flex-col gap-1.5">
-                    <label for="customColorHex" class="text-xs font-bold text-gray-700">Warna Bebas</label>
+                    <label for="customColorHex" class="text-xs font-bold text-gray-700">Warna bebas</label>
                     <div class="flex items-center gap-2">
                         <input type="color" id="customColorPicker" value="#0b4f8a" aria-label="Pilih warna bebas">
                         <input type="text" id="customColorHex" value="#0b4f8a" maxlength="7" inputmode="text" autocomplete="off" aria-label="Kode warna hex" placeholder="#016634" class="h-11 flex-grow px-3 border border-gray-300 bg-white text-gray-800 rounded-xl font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700">
                     </div>
                 </div>
                 <div class="flex flex-col gap-1.5">
-                    <label for="customThemeName" class="text-xs font-bold text-gray-700">Nama Template (opsional)</label>
-                    <input type="text" id="customThemeName" maxlength="20" placeholder="Contoh: Marun, Emas..." autocomplete="off" class="h-11 px-3 border border-gray-300 bg-white text-gray-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700">
+                    <label for="customThemeName" class="text-xs font-bold text-gray-700">Nama warna (opsional)</label>
+                    <input type="text" id="customThemeName" maxlength="20" placeholder="Misalnya: Marun atau Emas" autocomplete="off" class="h-11 px-3 border border-gray-300 bg-white text-gray-800 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/25 focus:border-emerald-700">
                 </div>
             </div>
 
@@ -132,7 +132,7 @@
                 </button>
                 <button type="button" id="saveCustomThemeBtn" class="flex items-center justify-center gap-2 h-11 px-5 bg-[#065f46] hover:bg-[#047857] text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                     <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                    Simpan Template
+                    Simpan warna
                 </button>
             </div>
         </div>
@@ -140,12 +140,12 @@
         <!-- Divider Line -->
         <div class="h-px bg-gray-100 w-full"></div>
 
-        <!-- Baris 3: Ekspor Gambar (Copy, Save, Share) -->
+        <!-- Baris 3: Bagikan Gambar (Copy, Save, Share) -->
         <div class="flex flex-wrap gap-2.5 justify-center sm:justify-end items-center w-full">
-            <span class="toolbar-section-label text-xs text-gray-400 font-bold uppercase tracking-wider mr-auto hidden sm:inline-block">Ekspor Gambar:</span>
+            <span class="toolbar-section-label text-xs text-gray-400 font-bold uppercase tracking-wider mr-auto hidden sm:inline-block">Bagikan gambar:</span>
             <button type="button" id="installAppBtn" class="hidden flex items-center justify-center gap-1.5 h-11 px-4 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                 <svg class="w-4 h-4 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                Pasang Aplikasi
+                Pasang aplikasi
             </button>
             <button type="button" id="copyBtn" class="flex items-center justify-center gap-2 h-11 px-5 bg-[#2c2677] hover:bg-[#201b58] text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
                 <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
@@ -162,14 +162,14 @@
         </div>
 
         <!-- Panel Panduan Pasang Aplikasi khusus Safari iPhone/iPad -->
-        <div id="iosInstallGuide" role="region" aria-label="Panduan pasang aplikasi di iPhone dan iPad" class="hidden pwa-ios-guide w-full">
+        <div id="iosInstallGuide" role="region" aria-label="Cara memasang aplikasi di iPhone dan iPad" class="hidden pwa-ios-guide w-full">
             <div class="flex items-start justify-between gap-3">
                 <div class="flex flex-col gap-1.5">
-                    <h2 class="text-sm font-bold text-gray-800">Pasang KHGT di Layar Utama (iPhone / iPad)</h2>
+                    <h2 class="text-sm font-bold text-gray-800">Cara memasang KHGT di layar utama iPhone dan iPad</h2>
                     <ol class="pwa-ios-steps text-xs text-gray-600">
-                        <li>Ketuk tombol <strong>Bagikan (Share)</strong> di bilah Safari.</li>
-                        <li>Pilih <strong>&ldquo;Tambahkan ke Layar Utama&rdquo;</strong> (Add to Home Screen).</li>
-                        <li>Ketuk <strong>Tambah</strong> di pojok kanan atas.</li>
+                        <li>Pertama, ketuk tombol <strong>Bagikan</strong> di bilah Safari.</li>
+                        <li>Kedua, pilih <strong>Tambahkan ke Layar Utama</strong>.</li>
+                        <li>Terakhir, ketuk <strong>Tambah</strong> di pojok kanan atas.</li>
                     </ol>
                 </div>
                 <button type="button" id="iosInstallGuideClose" class="pwa-banner-btn pwa-banner-btn-secondary flex-shrink-0">Tutup</button>
@@ -181,10 +181,10 @@
     <div id="canvasOverflowWarning" role="alert" class="hidden w-full max-w-[900px] mb-4 bg-amber-50 border-2 border-amber-300 text-amber-900 rounded-2xl px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 text-sm font-semibold">
             <svg class="w-5 h-5 flex-shrink-0 text-amber-600" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
-            <span>Teks sirah terlalu panjang dan sebagian terpotong bingkai kalender.</span>
+            <span>Teks terlalu panjang sehingga sebagian terpotong bingkai.</span>
         </div>
         <button type="button" id="autoFitTextBtn" class="flex items-center justify-center gap-1.5 h-10 px-4 bg-amber-600 hover:bg-amber-700 text-white rounded-xl font-bold text-sm shadow-sm whitespace-nowrap">
-            Perkecil Teks Otomatis (A-)
+            Perkecil teks otomatis
         </button>
     </div>
 
@@ -251,27 +251,27 @@
                     <div id="sirahCardContent" class="flex flex-col items-center w-full transition-opacity duration-300 opacity-100">
                         <!-- Badge Kategori (Editable) -->
                         <div class="mb-[clamp(0.35rem,1cqw,0.6rem)]">
-                            <span id="uiSirahKategori" contenteditable="true" spellcheck="false" aria-label="Kategori Sirah" class="sirah-badge-text theme-badge rounded-full font-bold tracking-widest uppercase whitespace-nowrap">
+                            <span id="uiSirahKategori" contenteditable="true" spellcheck="false" aria-label="Kategori sirah" class="sirah-badge-text theme-badge rounded-full font-bold tracking-widest uppercase whitespace-nowrap">
                                 Sirah Nabawiyah
                             </span>
                         </div>
 
                         <!-- Judul Peristiwa -->
                         <div class="mb-[clamp(0.35rem,1cqw,0.6rem)] w-full">
-                            <h4 id="uiSirahJudul" contenteditable="true" spellcheck="false" aria-label="Judul Peristiwa Sirah" class="sirah-title-font sirah-judul-text text-[#1e293b] font-bold leading-tight">
-                                Judul Peristiwa
+                            <h4 id="uiSirahJudul" contenteditable="true" spellcheck="false" aria-label="Judul peristiwa sirah" class="sirah-title-font sirah-judul-text text-[#1e293b] font-bold leading-tight">
+                                Judul peristiwa
                             </h4>
                         </div>
 
                         <!-- Isi Konten -->
-                        <div id="uiSirahKonten" contenteditable="true" spellcheck="false" aria-label="Isi Ringkasan Sirah" class="sirah-konten-text text-[#334155] leading-relaxed font-normal w-full">
-                            <p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>
+                        <div id="uiSirahKonten" contenteditable="true" spellcheck="false" aria-label="Isi ringkasan sirah" class="sirah-konten-text text-[#334155] leading-relaxed font-normal w-full">
+                            <p>Ketuk tombol AI di atas untuk membuat ringkasan Sirah Nabawiyah sesuai tanggal Hijriah.</p>
                         </div>
 
                         <!-- Sumber / Kitab Rujukan -->
                         <div class="mt-[clamp(0.5rem,1.3cqw,0.8rem)] pt-[clamp(0.35rem,1cqw,0.6rem)] border-t border-gray-200/80 w-full flex flex-col items-center">
-                            <p id="uiSirahSumber" contenteditable="true" spellcheck="false" aria-label="Sumber atau Kitab Rujukan" class="sirah-sumber-text text-[#b45309] font-medium italic mb-1.5">
-                                (Kitab Rujukan)
+                            <p id="uiSirahSumber" contenteditable="true" spellcheck="false" aria-label="Sumber atau kitab rujukan" class="sirah-sumber-text text-[#b45309] font-medium italic mb-1.5">
+                                (Kitab rujukan)
                             </p>
                         </div>
                     </div>
@@ -287,7 +287,7 @@
     <div id="editingBar" class="hidden fixed bottom-0 left-0 right-0 z-50 bg-[#1e293b] text-white shadow-2xl border-t-2 border-indigo-400">
         <div class="max-w-xl mx-auto flex items-center justify-between px-4 py-2.5 gap-2">
             <!-- Label -->
-            <span class="text-xs text-gray-400 font-semibold whitespace-nowrap hidden sm:block">✏️ Format Teks:</span>
+            <span class="text-xs text-gray-400 font-semibold whitespace-nowrap hidden sm:block">Format teks:</span>
 
             <!-- Tombol Format -->
             <div class="flex items-center gap-2 flex-wrap justify-center">
@@ -299,25 +299,25 @@
                     <span class="italic font-bold text-base leading-none">I</span>
                     <span class="text-[9px] text-gray-300 mt-0.5">Miring</span>
                 </button>
-                <button type="button" class="edit-fmt-btn flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 transition" data-command="underline" title="Garis Bawah">
+                <button type="button" class="edit-fmt-btn flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 transition" data-command="underline" title="Garis bawah">
                     <span class="underline font-bold text-base leading-none">U</span>
                     <span class="text-[9px] text-gray-300 mt-0.5">Bawah</span>
                 </button>
 
                 <div class="w-px h-10 bg-gray-600"></div>
 
-                <button type="button" id="sizeDownBtn" class="flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 transition" title="Perkecil Teks">
+                <button type="button" id="sizeDownBtn" class="flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 transition" title="Perkecil teks">
                     <span class="font-bold text-base leading-none">A-</span>
                     <span class="text-[9px] text-gray-300 mt-0.5">Kecil</span>
                 </button>
-                <button type="button" id="sizeUpBtn" class="flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 transition" title="Perbesar Teks">
+                <button type="button" id="sizeUpBtn" class="flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-white/10 hover:bg-white/25 active:scale-95 transition" title="Perbesar teks">
                     <span class="font-bold text-base leading-none">A+</span>
                     <span class="text-[9px] text-gray-300 mt-0.5">Besar</span>
                 </button>
             </div>
 
             <!-- Tombol Selesai -->
-            <button type="button" id="editingBarClose" class="flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-red-500/80 hover:bg-red-500 active:scale-95 transition" title="Selesai">
+            <button type="button" id="editingBarClose" class="flex flex-col items-center justify-center w-14 h-12 rounded-xl bg-red-500/80 hover:bg-red-500 active:scale-95 transition" title="Selesai mengedit">
                 <span class="text-base leading-none">✓</span>
                 <span class="text-[9px] text-gray-100 mt-0.5">Selesai</span>
             </button>

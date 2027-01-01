@@ -94,7 +94,7 @@ def get_by_gregorian(date_iso: str, response: Response):
     date_clean = validate_iso_date(date_iso)
     row = get_date_by_iso(date_clean)
     if not row:
-        raise HTTPException(status_code=404, detail="Data tanggal tidak ditemukan")
+        raise HTTPException(status_code=404, detail="Data tanggal tidak ditemukan.")
     response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     return row
 
@@ -104,7 +104,7 @@ def get_dates_range(start: str, response: Response, days: int = 60):
     """Fetch up to 90 consecutive calendar days in one request for offline PWA precaching."""
     start_clean = validate_iso_date(start)
     if days < 1 or days > 90:
-        raise HTTPException(status_code=400, detail="Parameter days harus antara 1 sampai 90")
+        raise HTTPException(status_code=400, detail="Jumlah hari harus antara 1 sampai 90.")
     start_dt = datetime.date.fromisoformat(start_clean)
     end_iso = (start_dt + datetime.timedelta(days=days - 1)).isoformat()
     rows = get_dates_in_range(start_clean, end_iso)
@@ -138,7 +138,7 @@ def simpan_sirah(data: SirahEdit):
         print(f"[sirah-simpan POST] DB error: {exc}")
         raise HTTPException(
             status_code=503,
-            detail="Database sedang tidak dapat dijangkau.",
+            detail="Penyimpanan data sedang tidak bisa dijangkau. Silakan coba lagi sebentar.",
         ) from exc
 
 
@@ -152,7 +152,7 @@ def load_sirah_tersimpan(date: str):
         print(f"[sirah-simpan GET] DB error: {exc}")
         raise HTTPException(
             status_code=503,
-            detail="Database sedang tidak dapat dijangkau.",
+            detail="Penyimpanan data sedang tidak bisa dijangkau. Silakan coba lagi sebentar.",
         ) from exc
 
     if not row:
@@ -171,7 +171,7 @@ def hapus_sirah_tersimpan(date: str):
         print(f"[sirah-simpan DELETE] DB error: {exc}")
         raise HTTPException(
             status_code=503,
-            detail="Database sedang tidak dapat dijangkau.",
+            detail="Penyimpanan data sedang tidak bisa dijangkau. Silakan coba lagi sebentar.",
         ) from exc
 
 
@@ -201,14 +201,14 @@ def get_sirah_ai(bulan: str, tanggal: str, request: Request):
     if not allowed:
         raise HTTPException(
             status_code=429,
-            detail="Terlalu banyak permintaan AI. Coba lagi sebentar.",
+            detail="Permintaan AI terlalu cepat. Silakan tunggu sebentar lalu coba lagi.",
             headers={"Retry-After": str(retry_after)},
         )
 
     # 3. Panggil API Gemini jika belum ada di cache
     api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
-        raise HTTPException(status_code=500, detail="GEMINI_API_KEY belum disetel di Vercel")
+        raise HTTPException(status_code=500, detail="Kunci layanan AI belum diatur di pengaturan server.")
 
     result = generate_sirah(canonical_bulan, day_int, api_key)
 

@@ -1,4 +1,4 @@
-const SHELL_CACHE = "khgt-shell-v3";
+const SHELL_CACHE = "khgt-shell-v4";
 const DATE_CACHE = "khgt-dates-v1";
 const FONT_CACHE = "khgt-fonts-v1";
 const NAV_TIMEOUT_MS = 2500;
@@ -55,7 +55,7 @@ function offlineDateResponse() {
     return new Response(
         JSON.stringify({
             offline: true,
-            detail: "Data tanggal belum tersimpan untuk mode offline.",
+            detail: "Tanggal ini belum tersimpan di perangkat. Sambungkan ke internet untuk membukanya.",
         }),
         {
             status: 503,

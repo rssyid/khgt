@@ -114,7 +114,7 @@ Berikan output HANYA dalam format JSON dengan struktur yang tepat seperti ini ta
                 continue
             raise HTTPException(
                 status_code=502,
-                detail="Layanan AI sedang mengalami gangguan sementara. Silakan coba lagi sebentar.",
+                detail="Layanan AI sedang terganggu sementara. Silakan coba lagi sebentar.",
             )
 
         except json.JSONDecodeError:
@@ -130,5 +130,5 @@ Berikan output HANYA dalam format JSON dengan struktur yang tepat seperti ini ta
     print(f"[gemini] Semua model gagal. Error terakhir: {last_error_msg}")
     raise HTTPException(
         status_code=429,
-        detail="Layanan AI sedang sibuk atau mencapai batas sementara. Silakan coba lagi beberapa menit lagi.",
+        detail="Layanan AI sedang sibuk. Silakan coba lagi beberapa menit lagi.",
     )

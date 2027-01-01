@@ -58,9 +58,9 @@ const ALLOWED_HTML_TAGS = new Set(["P", "BR", "B", "STRONG", "I", "EM", "U"]);
 const BLOCKED_HTML_TAGS = new Set(["SCRIPT", "STYLE", "IFRAME", "OBJECT", "EMBED", "NOSCRIPT"]);
 
 const DEFAULT_SIRAH_KATEGORI = "Sirah Nabawiyah";
-const DEFAULT_SIRAH_JUDUL = "Judul Peristiwa";
-const DEFAULT_SIRAH_KONTEN_HTML = "<p>Klik tombol AI di atas untuk menghasilkan ringkasan Sirah Nabawiyah secara otomatis sesuai tanggal hijriah.</p>";
-const DEFAULT_SIRAH_SUMBER = "(Kitab Rujukan)";
+const DEFAULT_SIRAH_JUDUL = "Judul peristiwa";
+const DEFAULT_SIRAH_KONTEN_HTML = "<p>Ketuk tombol AI di atas untuk membuat ringkasan Sirah Nabawiyah sesuai tanggal Hijriah.</p>";
+const DEFAULT_SIRAH_SUMBER = "(Kitab rujukan)";
 
 const SAVE_ICON_IDLE = `<svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg>`;
 const SAVE_ICON_SPIN = `<svg class="w-5 h-5 flex-shrink-0 animate-spin" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 3v3h-3"></path></svg>`;
@@ -252,13 +252,13 @@ function setSaveButtonState(state) {
     btn.disabled = isSavingActive;
     btn.classList.toggle("opacity-75", isSavingActive);
     if (state === "waiting") {
-        btn.innerHTML = `${SAVE_ICON_SPIN} Menunggu...`;
+        btn.innerHTML = `${SAVE_ICON_SPIN} Akan disimpan...`;
     } else if (state === "saving") {
         btn.innerHTML = `${SAVE_ICON_SPIN} Menyimpan...`;
     } else if (state === "retry") {
-        btn.innerHTML = `${SAVE_ICON_IDLE} Coba Simpan Lagi`;
+        btn.innerHTML = `${SAVE_ICON_IDLE} Coba simpan lagi`;
     } else {
-        btn.innerHTML = `${SAVE_ICON_IDLE} Simpan Teks`;
+        btn.innerHTML = `${SAVE_ICON_IDLE} Simpan teks`;
     }
 }
 
@@ -397,9 +397,9 @@ function autoFitSirahText() {
     }
 
     if (!isCanvasOverflowing()) {
-        showToast("Ukuran teks diperkecil agar pas di bingkai.");
+        showToast("Ukuran teks sudah diperkecil agar pas di bingkai.");
     } else {
-        showToast("Teks masih terlalu panjang — mohon ringkas sedikit.", "error");
+        showToast("Teks masih terlalu panjang. Silakan ringkas sedikit agar tidak terpotong.", "error");
     }
 }
 
@@ -471,7 +471,7 @@ function readCurrentDomPayload(dateIso, options) {
     };
     const { payload, truncated } = clampPayloadLengths(rawPayload);
     if (truncated && options && options.notifyOnTruncate) {
-        showToast("Sebagian teks terlalu panjang dan dipotong otomatis agar dapat disimpan.", "info");
+        showToast("Sebagian teks terlalu panjang sehingga dipotong agar bisa disimpan.", "info");
     }
     return payload;
 }
@@ -614,9 +614,9 @@ async function loadDateData(dateObj) {
         applyDefaultSirahView();
 
         if ((error && error.isOffline) || !navigator.onLine) {
-            showToast("Mode offline: tanggal ini belum tersimpan di perangkat.", "info");
+            showToast("Tanggal ini belum tersimpan di perangkat. Sambungkan ke internet untuk membukanya.", "info");
         } else if (dateIso < MIN_CALENDAR_DATE || dateIso > MAX_CALENDAR_DATE) {
-            showToast("Data kalender tersedia untuk 26 Juni 2025 – 11 Februari 2070.", "info");
+            showToast("Data kalender tersedia untuk 26 Juni 2025 sampai 11 Februari 2070.", "info");
         }
         return false;
     }
@@ -642,7 +642,7 @@ document.getElementById("datePicker").addEventListener("change", (e) => {
         return;
     }
     if (val < MIN_CALENDAR_DATE || val > MAX_CALENDAR_DATE) {
-        showToast("Data kalender tersedia untuk 26 Juni 2025 – 11 Februari 2070.", "info");
+        showToast("Data kalender tersedia untuk 26 Juni 2025 sampai 11 Februari 2070.", "info");
         e.target.value = activeDateIso;
         return;
     }
@@ -659,14 +659,14 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
     if (btn.disabled) return;
 
     if (!navigator.onLine) {
-        showToast("Butuh koneksi internet untuk membuat Sirah AI.", "error");
+        showToast("Sambungkan ke internet untuk membuat ringkasan Sirah dengan AI.", "error");
         return;
     }
 
     const bulan = document.getElementById("uiBulanHijri").innerText.trim();
     const tanggal = document.getElementById("uiTglHijri").innerText.trim();
     if (!bulan || bulan === "-" || !tanggal || tanggal === "-") {
-        showToast("❌ Data tanggal Hijriah belum tersedia.", "error");
+        showToast("Data tanggal Hijriah belum muncul. Pilih tanggal lain terlebih dahulu.", "error");
         return;
     }
 
@@ -689,7 +689,7 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
             { signal: aiAbortController.signal }
         );
         if (!response.ok) {
-            let detail = "Terjadi kesalahan server";
+            let detail = "Terjadi gangguan sementara. Silakan coba lagi sebentar.";
             try {
                 const errorData = await response.json();
                 detail = errorData.detail || detail;
@@ -721,9 +721,9 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
             scheduleOverflowCheck();
 
             if (data._cached) {
-                showToast("⚡ Sirah dimuat instan dari cache database!");
+                showToast("Ringkasan Sirah langsung dimuat.");
             } else {
-                showToast("✨ AI sukses meracik peristiwa Sirah Nabawiyah!");
+                showToast("Ringkasan Sirah Nabawiyah sudah dibuat.");
             }
         }
 
@@ -736,7 +736,7 @@ document.getElementById("aiBtn").addEventListener("click", async () => {
         if (error && error.name === "AbortError") {
             showToast("Permintaan AI terlalu lama. Silakan coba lagi sebentar.", "error");
         } else {
-            showToast("❌ Gagal memuat Sirah AI: " + error.message, "error");
+            showToast("Ringkasan Sirah belum bisa dimuat. " + error.message, "error");
         }
     } finally {
         clearTimeout(aiTimeoutId);
@@ -872,14 +872,14 @@ document.getElementById("copyBtn").addEventListener("click", async () => {
         try {
             const item = new ClipboardItem({ "image/png": blob });
             await navigator.clipboard.write([item]);
-            showToast("📋 Gambar berhasil disalin ke clipboard!");
+            showToast("Gambar sudah disalin. Anda bisa langsung menempelnya di WhatsApp.");
         } catch (_) {
             downloadBlobOrDataUrl(blob, dataUrl, `Kalender-KHGT-${formatDateISO(currentDate)}.png`);
-            showToast("📥 Browser tidak mendukung clip, gambar diunduh!");
+            showToast("Perangkat ini tidak mendukung salin langsung, jadi gambar langsung diunduh.");
         }
     } catch (error) {
         console.error("Gagal memproses gambar:", error);
-        showToast("❌ Gagal menyalin gambar!", "error");
+        showToast("Gambar belum bisa disalin. Silakan coba lagi.", "error");
     } finally {
         setAllExportButtonsBusy(btn, false);
     }
@@ -895,10 +895,10 @@ document.getElementById("saveImgBtn").addEventListener("click", async () => {
         const res = await fetch(dataUrl);
         const blob = await res.blob();
         downloadBlobOrDataUrl(blob, dataUrl, `Kalender-KHGT-${formatDateISO(currentDate)}.png`);
-        showToast("📥 Gambar kalender berhasil diunduh!");
+        showToast("Gambar kalender sudah diunduh.");
     } catch (err) {
         console.error("Gagal save gambar:", err);
-        showToast("❌ Gagal menyimpan gambar!", "error");
+        showToast("Gambar belum bisa diunduh. Silakan coba lagi.", "error");
     } finally {
         setAllExportButtonsBusy(btn, false);
     }
@@ -921,17 +921,17 @@ document.getElementById("shareWaBtn").addEventListener("click", async () => {
                 files: [file],
                 title: `Kalender KHGT - ${formatDateISO(currentDate)}`
             });
-            showToast("📲 Share menu berhasil dibuka!");
+            showToast("Menu berbagi sudah dibuka. Pilih WhatsApp untuk mengirim gambar.");
         } else {
             downloadBlobOrDataUrl(blob, dataUrl, fileName);
-            showToast("📥 Desktop fallback: Gambar berhasil diunduh!");
+            showToast("Gambar kalender sudah diunduh. Anda bisa mengirimnya lewat WhatsApp.");
         }
     } catch (err) {
         if (err && err.name === "AbortError") {
             return;
         }
         console.error("Gagal share:", err);
-        showToast("❌ Gagal membagikan gambar!", "error");
+        showToast("Gambar belum bisa dibagikan. Silakan coba lagi atau gunakan Save Image.", "error");
     } finally {
         setAllExportButtonsBusy(btn, false);
     }
@@ -976,7 +976,7 @@ async function saveTeks(targetDateIso, payload) {
     const rawToSend = payload || readCurrentDomPayload(dateIso, { notifyOnTruncate: true });
     const { payload: dataToSend, truncated } = clampPayloadLengths(rawToSend);
     if (truncated && payload) {
-        showToast("Sebagian teks terlalu panjang dan dipotong otomatis agar dapat disimpan.", "info");
+        showToast("Sebagian teks terlalu panjang sehingga dipotong agar bisa disimpan.", "info");
     }
 
     const mySeq = bumpSaveSeq(dateIso);
@@ -992,7 +992,7 @@ async function saveTeks(targetDateIso, payload) {
         if (dateIso === activeDateIso) {
             setSaveButtonState("retry");
         }
-        showToast("Catatan disimpan di perangkat. Akan otomatis disinkronkan saat online.", "info");
+        showToast("Tenang, catatan tersimpan di perangkat ini. Nanti akan dikirim otomatis saat internet tersambung.", "info");
         return;
     }
 
@@ -1022,7 +1022,7 @@ async function saveTeks(targetDateIso, payload) {
             if (dateIso === activeDateIso) {
                 setSaveButtonState("idle");
             }
-            showToast("☁️ Perubahan teks otomatis tersimpan!");
+            showToast("Perubahan teks sudah tersimpan.");
         }
     } catch (err) {
         console.error("Gagal simpan:", err);
@@ -1031,7 +1031,7 @@ async function saveTeks(targetDateIso, payload) {
                 setSaveButtonState("retry");
             }
             updateOfflineBanner();
-            showToast("❌ Gagal simpan ke server (draft aman di browser). Klik Simpan untuk coba lagi.", "error");
+            showToast("Tenang, tulisan Anda aman di perangkat ini. Ketuk Coba simpan lagi saat internet lancar.", "error");
         }
     }
 }
@@ -1056,7 +1056,7 @@ document.getElementById("simpanTeksBtn").addEventListener("click", () => {
 // ============================================================
 document.getElementById("resetTeksBtn").addEventListener("click", async () => {
     if (isResetting) return;
-    if (!confirm("Apakah Anda yakin ingin menghapus semua kustomisasi pada tanggal ini dan mengembalikannya ke awal?")) {
+    if (!confirm("Hapus teks pada tanggal ini? Tulisan yang Anda ubah akan dihapus dan kembali seperti semula.")) {
         return;
     }
 
@@ -1076,7 +1076,7 @@ document.getElementById("resetTeksBtn").addEventListener("click", async () => {
     try {
         if (!navigator.onLine) {
             if (localData && localData.synced === true) {
-                showToast("Mode offline: tidak bisa menghapus data server tanpa internet.", "info");
+                showToast("Sedang tanpa internet. Sambungkan ke internet untuk menghapus teks yang tersimpan.", "info");
                 return;
             }
             removeLocalSirah(dateIso);
@@ -1084,7 +1084,7 @@ document.getElementById("resetTeksBtn").addEventListener("click", async () => {
             if (dateIso === activeDateIso) {
                 setSaveButtonState("idle");
             }
-            showToast("🗑️ Editan lokal berhasil dihapus (mode offline).");
+            showToast("Teks ubahan di perangkat sudah dihapus.");
             fadeTransition("sirahCardContent", () => {
                 if (dateIso === activeDateIso) {
                     applyDefaultSirahView();
@@ -1104,7 +1104,7 @@ document.getElementById("resetTeksBtn").addEventListener("click", async () => {
             setSaveButtonState("idle");
         }
 
-        showToast("🗑️ Editan berhasil dihapus. Konten kembali ke awal.");
+        showToast("Teks sudah dihapus dan kembali seperti semula.");
         fadeTransition("sirahCardContent", () => {
             if (dateIso === activeDateIso) {
                 applyDefaultSirahView();
@@ -1112,7 +1112,7 @@ document.getElementById("resetTeksBtn").addEventListener("click", async () => {
         });
     } catch (err) {
         console.error("Gagal mereset teks:", err);
-        showToast("❌ Gagal menghapus editan di server!", "error");
+        showToast("Teks belum bisa dihapus. Silakan coba lagi saat internet lancar.", "error");
     } finally {
         isResetting = false;
         resetBtn.disabled = false;
@@ -1254,7 +1254,7 @@ function renderThemeControls() {
             window.KHGTTheme.saveThemeState(themeState);
             applyThemeToCanvas(theme);
             renderThemeControls();
-            showToast(`Warna kalender diganti ke ${theme.name}`);
+            showToast(`Warna kalender diganti ke ${theme.name}.`);
         });
 
         listEl.appendChild(btn);
@@ -1273,10 +1273,10 @@ function renderThemeControls() {
         addBtn.disabled = atLimit;
         addBtn.classList.toggle("opacity-50", atLimit);
         addBtn.title = atLimit
-            ? "Sudah mencapai batas 6 template warna tambahan"
-            : "Tambah template warna baru";
+            ? "Pilihan warna tambahan sudah penuh (6 warna). Hapus salah satu untuk menambah lagi."
+            : "Tambah pilihan warna baru";
         if (addBtnLabel) {
-            addBtnLabel.textContent = atLimit ? "Maks. 6 Warna" : "Tambah Warna";
+            addBtnLabel.textContent = atLimit ? "Sudah 6 warna" : "Tambah warna";
         }
     }
 }
@@ -1350,7 +1350,7 @@ function previewCustomColor(rawHex, options) {
 
     if (hintEl) {
         if (palette.wasAdjusted) {
-            hintEl.textContent = "Warna terlalu terang sehingga otomatis digelapkan sedikit agar tulisan di kalender tetap jelas terbaca.";
+            hintEl.textContent = "Warna ini terlalu terang, jadi kami gelapkan sedikit agar tulisan di kalender tetap jelas dibaca.";
             hintEl.classList.remove("hidden");
         } else {
             hintEl.textContent = "";
@@ -1370,7 +1370,7 @@ function pickInitialCustomSwatch() {
 function openCustomThemePanel() {
     if (!window.KHGTTheme || !themeState) return;
     if (themeState.customThemes.length >= window.KHGTTheme.MAX_CUSTOM_THEMES) {
-        showToast("Batas 6 template tambahan tercapai. Hapus salah satu dulu.", "error");
+        showToast("Pilihan warna tambahan sudah 6. Hapus salah satu dulu jika ingin menambah.", "error");
         return;
     }
 
@@ -1481,7 +1481,7 @@ function initThemes() {
             const rawHex = hexInput ? hexInput.value : selectedCustomHex;
             const normalized = window.KHGTTheme.normalizeHex(rawHex);
             if (!normalized) {
-                showToast("Kode warna tidak valid, contoh: #016634", "error");
+                showToast("Kode warna belum sesuai format, misalnya #016634. Silakan periksa kembali.", "error");
                 if (hexInput) hexInput.focus();
                 return;
             }
@@ -1492,9 +1492,9 @@ function initThemes() {
             });
             if (!res.ok) {
                 if (res.reason === "limit") {
-                    showToast("Batas 6 template tambahan tercapai.", "error");
+                    showToast("Pilihan warna tambahan sudah 6. Hapus salah satu dulu jika ingin menambah.", "error");
                 } else {
-                    showToast("Gagal menyimpan warna. Periksa kode warna.", "error");
+                    showToast("Warna belum bisa disimpan. Periksa kembali kode warnanya.", "error");
                 }
                 return;
             }
@@ -1504,7 +1504,7 @@ function initThemes() {
             closeCustomThemePanel({ revert: false });
             applyThemeToCanvas(res.theme);
             renderThemeControls();
-            showToast(`Template "${res.theme.name}" berhasil disimpan!`);
+            showToast(`Warna "${res.theme.name}" sudah disimpan.`);
         });
     }
 
@@ -1512,7 +1512,7 @@ function initThemes() {
         deleteBtn.addEventListener("click", () => {
             const activeTheme = window.KHGTTheme.getActiveTheme(themeState);
             if (!activeTheme || activeTheme.builtin) return;
-            if (!confirm(`Hapus template warna "${activeTheme.name}"? Kalender akan kembali ke warna Biru.`)) {
+            if (!confirm(`Hapus warna "${activeTheme.name}"? Kalender akan kembali ke warna Biru.`)) {
                 return;
             }
             const res = window.KHGTTheme.deleteCustomTheme(themeState, activeTheme.id);
@@ -1523,7 +1523,7 @@ function initThemes() {
             const fallbackTheme = window.KHGTTheme.getActiveTheme(themeState);
             applyThemeToCanvas(fallbackTheme);
             renderThemeControls();
-            showToast(`Template "${activeTheme.name}" dihapus.`);
+            showToast(`Warna "${activeTheme.name}" sudah dihapus.`);
         });
     }
 }
@@ -1621,9 +1621,9 @@ function updateOfflineBanner() {
     const pendingCount = getPendingLocalDrafts().length;
     if (textEl) {
         if (pendingCount > 0) {
-            textEl.textContent = `Mode Offline — ${pendingCount} catatan tersimpan di perangkat & akan otomatis disinkronkan saat online.`;
+            textEl.textContent = `Sedang tanpa internet. Tenang, ${pendingCount} catatan aman di perangkat ini dan akan dikirim otomatis saat internet tersambung.`;
         } else {
-            textEl.textContent = "Mode Offline — Kalender tersimpan & ekspor gambar tetap bisa dipakai. AI & sinkronisasi butuh internet.";
+            textEl.textContent = "Sedang tanpa internet. Kalender yang tersimpan dan simpan gambar tetap bisa digunakan. Fitur AI membutuhkan internet.";
         }
     }
     banner.classList.remove("hidden");
@@ -1684,8 +1684,8 @@ async function syncPendingDrafts() {
 
         if (syncedCount > 0) {
             const label = syncedCount === 1
-                ? "☁️ 1 catatan offline berhasil disinkronkan!"
-                : `☁️ ${syncedCount} catatan offline berhasil disinkronkan!`;
+                ? "1 catatan yang ditulis tanpa internet sudah tersimpan."
+                : `${syncedCount} catatan yang ditulis tanpa internet sudah tersimpan.`;
             showToast(label);
         }
     } finally {
@@ -1836,7 +1836,7 @@ function handleDayRolloverOnResume() {
     if (wasViewingOldToday && !isEditing) {
         currentDate = new Date();
         loadDateData(currentDate);
-        showToast("📅 Hari telah berganti — menampilkan kalender hari ini.");
+        showToast("Hari sudah berganti. Kalender kini menampilkan tanggal hari ini.");
     } else {
         updateTodayButtonVisibility();
     }
@@ -1979,7 +1979,7 @@ function initPwa() {
 
     window.addEventListener("online", () => {
         updateOfflineBanner();
-        showToast("🌐 Koneksi kembali aktif.");
+        showToast("Internet sudah tersambung kembali.");
         syncPendingDrafts();
         scheduleOfflinePrefetch();
     });
