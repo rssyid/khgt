@@ -1,4 +1,4 @@
-const SHELL_CACHE = "khgt-shell-v6";
+const SHELL_CACHE = "khgt-shell-v7";
 const DATE_CACHE = "khgt-dates-v1";
 const FONT_CACHE = "khgt-fonts-v1";
 

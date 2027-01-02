@@ -26,7 +26,8 @@ body {
    - container-type: inline-size → anak pakai unit cqw
      (cqw = % lebar canvas, bukan viewport)
    ============================================================ */
-#captureArea {
+#captureArea,
+.square-wrapper {
     --theme-primary: #2c2677;
     --theme-border: #003F72;
     --theme-secondary: #b3b6d4;
@@ -190,11 +191,17 @@ body {
 #uiSirahKategori,
 #uiSirahJudul,
 #uiSirahKonten,
-#uiSirahSumber {
+#uiSirahSumber,
+.sirah-badge-text,
+.sirah-judul-text,
+.sirah-konten-text,
+.sirah-sumber-text {
     min-height: 1.5em;
 }
 #uiSirahKategori,
-#uiSirahSumber {
+#uiSirahSumber,
+.sirah-badge-text,
+.sirah-sumber-text {
     display: inline-block;
     min-width: 96px;
 }
@@ -555,4 +562,36 @@ body.is-editing-text #toastContainer {
 .pwa-today-btn.hidden,
 .pwa-ios-guide.hidden {
     display: none;
+}
+
+@media (max-width: 639px) {
+    .square-wrapper {
+        aspect-ratio: auto;
+        min-height: min(calc(100vw - 2rem), 420px);
+        overflow: visible;
+    }
+}
+
+.capture-export-stage {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 900px;
+    height: 900px;
+    container-type: inline-size;
+    overflow: hidden;
+    opacity: 0;
+    pointer-events: none;
+    z-index: -1;
+}
+
+.capture-export-stage .square-wrapper {
+    width: 900px;
+    height: 900px;
+    min-height: 900px;
+    max-width: 900px;
+    aspect-ratio: 1 / 1;
+    overflow: hidden;
+    margin: 0;
+    box-shadow: none;
 }

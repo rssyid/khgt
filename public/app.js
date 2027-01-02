@@ -286,18 +286,26 @@ function fadeTransition(elementId, updateCallback) {
 // ============================================================
 // RENDER KONTEN SIRAH & UKURAN FONT (PROPORTIONAL CQW)
 // ============================================================
+const CANONICAL_CANVAS_SIZE = 900;
+const DEFAULT_CANONICAL_FONT_SIZES = {
+    kategori: 16,
+    judul: 30,
+    konten: 18,
+    sumber: 16
+};
+
 function getCanvasWidth() {
     const captureArea = document.getElementById("captureArea");
-    return Math.max(200, (captureArea && captureArea.clientWidth) || 900);
+    return Math.max(200, (captureArea && captureArea.clientWidth) || CANONICAL_CANVAS_SIZE);
 }
 
 function pxToCanonicalFontSize(px) {
-    return Math.max(8, Math.min(48, Math.round(px * (900 / getCanvasWidth()))));
+    return Math.max(8, Math.min(48, Math.round(px * (CANONICAL_CANVAS_SIZE / getCanvasWidth()))));
 }
 
 function applyFieldFontSize(fieldKey, el, canonicalPx) {
     const clamped = Math.max(8, Math.min(48, Math.round(canonicalPx)));
-    const cqw = Number(((clamped / 900) * 100).toFixed(3));
+    const cqw = Number(((clamped / CANONICAL_CANVAS_SIZE) * 100).toFixed(3));
     el.style.fontSize = `max(8px, ${cqw}cqw)`;
     currentFontSizes[fieldKey] = clamped;
 }
@@ -316,26 +324,74 @@ function applyFontSizes(sizes) {
     scheduleOverflowCheck();
 }
 
+function withCanonicalCanvasClone(callback) {
+    const source = document.getElementById("captureArea");
+    if (!source) return null;
+
+    const stage = document.createElement("div");
+    stage.className = "capture-export-stage";
+    stage.setAttribute("aria-hidden", "true");
+
+    const clone = source.cloneNode(true);
+    clone.removeAttribute("id");
+    clone.querySelectorAll("[id]").forEach((el) => {
+        el.removeAttribute("id");
+    });
+    clone.querySelectorAll("[contenteditable]").forEach((el) => {
+        el.removeAttribute("contenteditable");
+    });
+
+    stage.appendChild(clone);
+    document.body.appendChild(stage);
+
+    let cleaned = false;
+    const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        stage.remove();
+    };
+
+    try {
+        const result = callback(clone);
+        if (result && typeof result.then === "function") {
+            return result.finally(cleanup);
+        }
+        cleanup();
+        return result;
+    } catch (err) {
+        cleanup();
+        throw err;
+    }
+}
+
+function measureCanvasOverflow(areaEl) {
+    if (!areaEl) return false;
+    if (areaEl.scrollHeight > areaEl.clientHeight + 2) {
+        return true;
+    }
+
+    const card = areaEl.querySelector(".sirah-card");
+    if (card) {
+        const areaRect = areaEl.getBoundingClientRect();
+        const cardRect = card.getBoundingClientRect();
+        const borderBottom = parseFloat(window.getComputedStyle(areaEl).borderBottomWidth) || 0;
+        if (cardRect.bottom > areaRect.bottom - borderBottom - 2) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function isCanvasOverflowing() {
     const captureArea = document.getElementById("captureArea");
     const skeleton = document.getElementById("sirahSkeleton");
     if (!captureArea) return false;
     if (skeleton && !skeleton.classList.contains("hidden")) return false;
 
-    if (captureArea.scrollHeight > captureArea.clientHeight + 2) {
-        return true;
+    if (window.innerWidth < 640) {
+        return Boolean(withCanonicalCanvasClone((clone) => measureCanvasOverflow(clone)));
     }
-
-    const card = captureArea.querySelector(".sirah-card");
-    if (card) {
-        const areaRect = captureArea.getBoundingClientRect();
-        const cardRect = card.getBoundingClientRect();
-        const borderBottom = parseFloat(window.getComputedStyle(captureArea).borderBottomWidth) || 0;
-        if (cardRect.bottom > areaRect.bottom - borderBottom - 2) {
-            return true;
-        }
-    }
-    return false;
+    return measureCanvasOverflow(captureArea);
 }
 
 function checkCanvasOverflow() {
@@ -368,11 +424,9 @@ function autoFitSirahText() {
         if (!isCanvasOverflowing()) break;
 
         if (kontenEl) {
-            const curSize = parseFloat(window.getComputedStyle(kontenEl).fontSize) || 14;
-            const prevCanonical = currentFontSizes.konten || pxToCanonicalFontSize(curSize);
-            if (curSize > 10 && prevCanonical > 8) {
-                const candidate = pxToCanonicalFontSize(Math.max(10, curSize - 2));
-                const nextCanonical = candidate < prevCanonical ? candidate : Math.max(8, prevCanonical - 1);
+            const prevCanonical = currentFontSizes.konten || DEFAULT_CANONICAL_FONT_SIZES.konten;
+            if (prevCanonical > 10) {
+                const nextCanonical = Math.max(10, prevCanonical - 2);
                 applyFieldFontSize("konten", kontenEl, nextCanonical);
                 changed = true;
                 continue;
@@ -380,13 +434,9 @@ function autoFitSirahText() {
         }
 
         if (judulEl) {
-            const curTitleSize = parseFloat(window.getComputedStyle(judulEl).fontSize) || 18;
-            const prevTitleCanonical = currentFontSizes.judul || pxToCanonicalFontSize(curTitleSize);
-            if (curTitleSize > 14 && prevTitleCanonical > 12) {
-                const candidateTitle = pxToCanonicalFontSize(Math.max(14, curTitleSize - 2));
-                const nextTitleCanonical = candidateTitle < prevTitleCanonical
-                    ? candidateTitle
-                    : Math.max(12, prevTitleCanonical - 1);
+            const prevTitleCanonical = currentFontSizes.judul || DEFAULT_CANONICAL_FONT_SIZES.judul;
+            if (prevTitleCanonical > 14) {
+                const nextTitleCanonical = Math.max(14, prevTitleCanonical - 2);
                 applyFieldFontSize("judul", judulEl, nextTitleCanonical);
                 changed = true;
                 continue;
@@ -900,13 +950,20 @@ async function captureCanvasPng() {
             new Promise((resolve) => setTimeout(resolve, 1500))
         ]);
     }
-    const targetElement = document.getElementById("captureArea");
-    return window.htmlToImage.toPng(targetElement, {
-        pixelRatio: 2,
-        backgroundColor: "#ffffff",
-        styleSheetsFilter: safeStylesFilter,
-        filter: (node) => !(node && node.dataset && node.dataset.exportIgnore === "true"),
-        style: { transform: "scale(1)", transformOrigin: "top left" }
+    return withCanonicalCanvasClone(async (clone) => {
+        const cloneWatermark = clone.querySelector("img.watermark");
+        if (cloneWatermark && !cloneWatermark.complete && typeof cloneWatermark.decode === "function") {
+            await cloneWatermark.decode().catch(() => {});
+        }
+        return window.htmlToImage.toPng(clone, {
+            width: CANONICAL_CANVAS_SIZE,
+            height: CANONICAL_CANVAS_SIZE,
+            pixelRatio: 2,
+            backgroundColor: "#ffffff",
+            styleSheetsFilter: safeStylesFilter,
+            filter: (node) => !(node && node.dataset && node.dataset.exportIgnore === "true"),
+            style: { transform: "scale(1)", transformOrigin: "top left" }
+        });
     });
 }
 
@@ -2361,22 +2418,17 @@ window.addEventListener("DOMContentLoaded", () => {
         const style = window.getComputedStyle(currentEditable, null).getPropertyValue("font-size");
         const currentSize = parseFloat(style) || 16;
         const fieldKey = ELEMENT_FIELD_MAP[currentEditable.id];
-        const prevCanonical = (fieldKey && currentFontSizes[fieldKey]) || pxToCanonicalFontSize(currentSize);
-        const targetDisplayPx = action === "up"
-            ? Math.min(currentSize + 2, 48)
-            : Math.max(currentSize - 2, 8);
-        const candidateCanonical = pxToCanonicalFontSize(targetDisplayPx);
-        let nextCanonical = candidateCanonical;
-        if (action === "up" && candidateCanonical <= prevCanonical) {
-            nextCanonical = Math.min(48, prevCanonical + 1);
-        } else if (action === "down" && candidateCanonical >= prevCanonical) {
-            nextCanonical = Math.max(8, prevCanonical - 1);
-        }
+        const prevCanonical = (fieldKey && currentFontSizes[fieldKey])
+            || (fieldKey && DEFAULT_CANONICAL_FONT_SIZES[fieldKey])
+            || pxToCanonicalFontSize(currentSize);
+        const nextCanonical = action === "up"
+            ? Math.min(48, prevCanonical + 2)
+            : Math.max(8, prevCanonical - 2);
 
         if (fieldKey) {
             applyFieldFontSize(fieldKey, currentEditable, nextCanonical);
         } else {
-            currentEditable.style.fontSize = `max(8px, ${Number(((nextCanonical / 900) * 100).toFixed(3))}cqw)`;
+            currentEditable.style.fontSize = `max(8px, ${Number(((nextCanonical / CANONICAL_CANVAS_SIZE) * 100).toFixed(3))}cqw)`;
         }
         triggerAutoSave();
         scheduleOverflowCheck();

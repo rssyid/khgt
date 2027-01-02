@@ -210,7 +210,7 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
     }
 
     const sw = fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf8");
-    assert.ok(sw.includes('"khgt-shell-v6"'), "sw.js should bump shell cache to v6");
+    assert.ok(sw.includes('"khgt-shell-v7"'), "sw.js should bump shell cache to v7");
     assert.ok(sw.includes("isImmutableShellAsset"), "sw.js should serve immutable assets cache-first");
     assert.ok(sw.includes("res && res.ok"), "sw.js should only accept ok network responses before caching/returning");
     assert.ok(sw.includes('cache: "reload"'), "sw.js install precache should bypass stale HTTP cache");
@@ -231,6 +231,9 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
         "scroll-margin-bottom: 120px;",
         "body.is-editing-text #toastContainer",
         "align-items: flex-start;",
+        ".capture-export-stage",
+        "container-type: inline-size;",
+        "@media (max-width: 639px)",
     ]) {
         assert.ok(css.includes(rule), `styles.css missing expected rule: ${rule}`);
     }
@@ -252,6 +255,9 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
         "inspectSwRegistration",
         "checkForSwUpdate",
         "dismissedSwWorker",
+        "CANONICAL_CANVAS_SIZE",
+        "DEFAULT_CANONICAL_FONT_SIZES",
+        "withCanonicalCanvasClone",
     ]) {
         assert.ok(appJs.includes(token), `app.js missing audit fix token: ${token}`);
     }
