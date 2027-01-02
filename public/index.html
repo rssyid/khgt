@@ -13,12 +13,15 @@
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:ital,wght@0,700;1,400&display=swap" rel="stylesheet" crossorigin="anonymous">
-    <!-- Library lokal untuk screenshot/copy image (bekerja 100% offline) -->
-    <script src="/vendor/html-to-image.min.js" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:ital,wght@0,700;1,400&display=swap" crossorigin="anonymous">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:ital,wght@0,700;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'" crossorigin="anonymous">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Amiri:ital,wght@0,700;1,400&display=swap" rel="stylesheet" crossorigin="anonymous"></noscript>
     <link rel="stylesheet" href="/tailwind.css">
     <link rel="stylesheet" href="/styles.css">
     <script src="/theme.js" defer></script>
+    <script src="/khgt-calendar.js" defer></script>
     <script src="/app.js" defer></script>
 </head>
 <body>
@@ -190,7 +193,7 @@
 
     <!-- CANVAS GAMBAR UTAMA -->
     <div class="square-wrapper" id="captureArea">
-        <img id="canvasWatermark" src="/back.png" alt="Watermark Background" class="watermark">
+        <img id="canvasWatermark" src="/back.png" alt="Watermark Background" class="watermark" decoding="async" fetchpriority="low">
 
         <!-- Bagian Judul -->
         <div class="relative z-10 flex-none text-center pt-1">

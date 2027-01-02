@@ -27,6 +27,8 @@ let isSavingActive = false;
 let isResetting = false;
 let isExporting = false;
 let watermarkDebounceId = null;
+let watermarkDeferRafId = null;
+let htmlToImageLoadPromise = null;
 let outsidePointerStart = null;
 
 const namaBulanMasehi = [
@@ -480,8 +482,12 @@ function readCurrentDomPayload(dateIso, options) {
 }
 
 // ============================================================
-// LOAD TANGGAL (ANTI-RACE-CONDITION + SWR)
+// LOAD TANGGAL (INSTAN LOKAL + ANTI-RACE-CONDITION + SWR)
 // ============================================================
+function hasLocalCalendarData() {
+    return Boolean(window.KHGTCalendar && typeof window.KHGTCalendar.getDateByIso === "function");
+}
+
 async function loadDateData(dateObj) {
     const dateIso = formatDateISO(dateObj);
 
@@ -512,16 +518,27 @@ async function loadDateData(dateObj) {
     document.getElementById("sirahCardContent").classList.remove("hidden");
     setSaveButtonState("idle");
 
+    const useLocalCalendar = hasLocalCalendarData();
+
     try {
-        const response = await fetch(`/api/date/${encodeURIComponent(dateIso)}`, { signal });
-        if (mySeq !== loadSeq) return false;
-        if (!response.ok) {
-            const err = new Error("Data tidak tersedia");
-            err.isOffline = response.status === 503 || !navigator.onLine;
-            throw err;
+        let data = null;
+        if (useLocalCalendar) {
+            const localCalendarRow = window.KHGTCalendar.getDateByIso(dateIso);
+            if (!localCalendarRow) {
+                throw new Error("Data tidak tersedia");
+            }
+            data = localCalendarRow;
+        } else {
+            const response = await fetch(`/api/date/${encodeURIComponent(dateIso)}`, { signal });
+            if (mySeq !== loadSeq) return false;
+            if (!response.ok) {
+                const err = new Error("Data tidak tersedia");
+                err.isOffline = response.status === 503 || !navigator.onLine;
+                throw err;
+            }
+            data = await response.json();
+            if (mySeq !== loadSeq) return false;
         }
-        const data = await response.json();
-        if (mySeq !== loadSeq) return false;
 
         // Tampilkan tanggal seketika
         document.getElementById("uiHari").innerText = data.weekday_name_id;
@@ -616,10 +633,10 @@ async function loadDateData(dateObj) {
         document.getElementById("uiEventWrapper").classList.add("hidden");
         applyDefaultSirahView();
 
-        if ((error && error.isOffline) || !navigator.onLine) {
-            showToast("Tanggal ini belum tersimpan di perangkat. Sambungkan ke internet untuk membukanya.", "info");
-        } else if (dateIso < MIN_CALENDAR_DATE || dateIso > MAX_CALENDAR_DATE) {
+        if (dateIso < MIN_CALENDAR_DATE || dateIso > MAX_CALENDAR_DATE) {
             showToast("Data kalender tersedia untuk 26 Juni 2025 sampai 11 Februari 2070.", "info");
+        } else if (!useLocalCalendar && ((error && error.isOffline) || !navigator.onLine)) {
+            showToast("Tanggal ini belum tersimpan di perangkat. Sambungkan ke internet untuk membukanya.", "info");
         }
         return false;
     }
@@ -840,11 +857,42 @@ function downloadBlobOrDataUrl(blob, dataUrl, fileName) {
     }
 }
 
+function ensureHtmlToImageLoaded() {
+    if (window.htmlToImage && typeof window.htmlToImage.toPng === "function") {
+        return Promise.resolve(window.htmlToImage);
+    }
+    if (htmlToImageLoadPromise) {
+        return htmlToImageLoadPromise;
+    }
+    htmlToImageLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/vendor/html-to-image.min.js";
+        script.async = true;
+        script.onload = () => {
+            if (window.htmlToImage && typeof window.htmlToImage.toPng === "function") {
+                resolve(window.htmlToImage);
+            } else {
+                script.remove();
+                htmlToImageLoadPromise = null;
+                reject(new Error("Library ekspor gambar belum tersedia."));
+            }
+        };
+        script.onerror = () => {
+            script.remove();
+            htmlToImageLoadPromise = null;
+            reject(new Error("Gagal memuat library ekspor gambar."));
+        };
+        (document.head || document.documentElement).appendChild(script);
+    });
+    return htmlToImageLoadPromise;
+}
+
 async function captureCanvasPng() {
     if (isCustomPanelOpen) {
         closeCustomThemePanel({ revert: true });
     }
     hideEditingFocusBeforeCapture();
+    await ensureHtmlToImageLoaded();
     await activeWatermarkPromise;
     if (document.fonts && document.fonts.ready) {
         await Promise.race([
@@ -853,7 +901,7 @@ async function captureCanvasPng() {
         ]);
     }
     const targetElement = document.getElementById("captureArea");
-    return htmlToImage.toPng(targetElement, {
+    return window.htmlToImage.toPng(targetElement, {
         pixelRatio: 2,
         backgroundColor: "#ffffff",
         styleSheetsFilter: safeStylesFilter,
@@ -1156,6 +1204,7 @@ function applyThemeToCanvas(themeOrPalette, options) {
     if (!captureArea || !themeOrPalette) return;
 
     const debounceWatermark = Boolean(options && options.debounceWatermark);
+    const deferWatermark = Boolean(options && options.deferWatermark);
     const palette = themeOrPalette.palette || themeOrPalette;
     captureArea.style.setProperty("--theme-primary", palette.primary);
     captureArea.style.setProperty("--theme-border", palette.border);
@@ -1173,6 +1222,10 @@ function applyThemeToCanvas(themeOrPalette, options) {
         clearTimeout(watermarkDebounceId);
         watermarkDebounceId = null;
     }
+    if (watermarkDeferRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(watermarkDeferRafId);
+        watermarkDeferRafId = null;
+    }
 
     if (!watermarkEl) {
         activeWatermarkPromise = Promise.resolve();
@@ -1183,7 +1236,9 @@ function applyThemeToCanvas(themeOrPalette, options) {
     const mySeq = watermarkSeq;
 
     if (themeOrPalette.useOriginalWatermark) {
-        watermarkEl.src = "/back.png";
+        if (watermarkEl.getAttribute("src") !== "/back.png") {
+            watermarkEl.src = "/back.png";
+        }
         activeWatermarkPromise = Promise.resolve();
         return;
     }
@@ -1206,6 +1261,26 @@ function applyThemeToCanvas(themeOrPalette, options) {
                     watermarkDebounceId = null;
                     runRecolor().then(resolve, resolve);
                 }, 120);
+            });
+        } else if (deferWatermark) {
+            activeWatermarkPromise = new Promise((resolve) => {
+                const startRecolor = () => {
+                    watermarkDeferRafId = null;
+                    watermarkDebounceId = null;
+                    if (mySeq !== watermarkSeq) {
+                        resolve();
+                        return;
+                    }
+                    runRecolor().then(resolve, resolve);
+                };
+                if (typeof requestAnimationFrame === "function" && document.visibilityState !== "hidden") {
+                    watermarkDeferRafId = requestAnimationFrame(() => {
+                        watermarkDeferRafId = null;
+                        watermarkDebounceId = setTimeout(startRecolor, 0);
+                    });
+                } else {
+                    watermarkDebounceId = setTimeout(startRecolor, 0);
+                }
             });
         } else {
             activeWatermarkPromise = runRecolor();
@@ -1420,7 +1495,7 @@ function closeCustomThemePanel(options) {
 function initThemes() {
     if (!window.KHGTTheme) return;
     themeState = window.KHGTTheme.loadThemeState();
-    applyThemeToCanvas(window.KHGTTheme.getActiveTheme(themeState));
+    applyThemeToCanvas(window.KHGTTheme.getActiveTheme(themeState), { deferWatermark: true });
     renderCuratedSwatches();
     renderThemeControls();
 
@@ -1759,6 +1834,7 @@ function flushPendingAutoSaveOnLeave() {
 }
 
 async function prefetchOfflineDateWindow() {
+    if (hasLocalCalendarData()) return;
     if (!navigator.onLine || typeof caches === "undefined") return;
 
     const todayIso = formatDateISO(new Date());
@@ -1808,6 +1884,7 @@ async function prefetchOfflineDateWindow() {
 }
 
 function scheduleOfflinePrefetch() {
+    if (hasLocalCalendarData()) return;
     if (typeof window.requestIdleCallback === "function") {
         window.requestIdleCallback(() => {
             prefetchOfflineDateWindow();
@@ -1916,6 +1993,24 @@ function resolveInitialRouteParams() {
     return { triggerSirah: actionParam === "sirah" };
 }
 
+function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((reg) => {
+            if (!reg) return;
+            swRegistration = reg;
+            reg.addEventListener("updatefound", () => {
+                trackInstallingWorker(reg.installing);
+            });
+            inspectSwRegistration(reg);
+            checkForSwUpdate({ force: true });
+        })
+        .catch((err) => {
+            console.warn("Registrasi Service Worker gagal:", err);
+        });
+}
+
 function initPwa() {
     const updateReloadBtn = document.getElementById("swUpdateReloadBtn");
     const updateDismissBtn = document.getElementById("swUpdateDismissBtn");
@@ -1949,25 +2044,23 @@ function initPwa() {
     }
 
     if ("serviceWorker" in navigator) {
+        let hadSwController = Boolean(navigator.serviceWorker.controller);
+
         navigator.serviceWorker.addEventListener("controllerchange", () => {
+            if (!hadSwController) {
+                hadSwController = true;
+                return;
+            }
             if (isRefreshingForSwUpdate) return;
             isRefreshingForSwUpdate = true;
             window.location.reload();
         });
 
-        navigator.serviceWorker
-            .register("/sw.js", { updateViaCache: "none" })
-            .then((reg) => {
-                swRegistration = reg;
-                reg.addEventListener("updatefound", () => {
-                    trackInstallingWorker(reg.installing);
-                });
-                inspectSwRegistration(reg);
-                checkForSwUpdate({ force: true });
-            })
-            .catch((err) => {
-                console.warn("Registrasi Service Worker gagal:", err);
-            });
+        if (hadSwController || document.readyState === "complete") {
+            registerServiceWorker();
+        } else {
+            window.addEventListener("load", registerServiceWorker, { once: true });
+        }
 
         setInterval(() => {
             if (document.visibilityState === "visible" && navigator.onLine) {

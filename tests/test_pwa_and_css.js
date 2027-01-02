@@ -18,7 +18,31 @@ test("index.html removes Tailwind & html-to-image CDNs and wires PWA metadata, s
 
     assert.equal(html.includes("cdn.tailwindcss.com"), false, "Should not reference cdn.tailwindcss.com");
     assert.equal(html.includes("cdnjs.cloudflare.com"), false, "Should self-host html-to-image for offline export");
-    assert.ok(html.includes('src="/vendor/html-to-image.min.js"'), "Should load local /vendor/html-to-image.min.js");
+    assert.equal(
+        html.includes('src="/vendor/html-to-image.min.js"'),
+        false,
+        "Should lazy-load /vendor/html-to-image.min.js instead of eager script tag"
+    );
+    assert.ok(html.includes('src="/khgt-calendar.js"'), "Should load local /khgt-calendar.js");
+
+    const linkTags = html.match(/<link\b[^>]*>/g) || [];
+    assert.ok(
+        linkTags.some((tag) => tag.includes('rel="preconnect"') && tag.includes('href="https://fonts.googleapis.com"')),
+        "Should preconnect to fonts.googleapis.com"
+    );
+    assert.ok(
+        linkTags.some((tag) => tag.includes('rel="preconnect"') && tag.includes('href="https://fonts.gstatic.com"')),
+        "Should preconnect to fonts.gstatic.com"
+    );
+    assert.ok(
+        linkTags.some((tag) => tag.includes("fonts.googleapis.com/css2") && tag.includes('media="print"')),
+        "Should load Google Fonts non-blocking with media=\"print\""
+    );
+
+    const watermarkMatch = html.match(/<img\b[^>]*id="canvasWatermark"[^>]*>/);
+    assert.ok(watermarkMatch, "#canvasWatermark image missing");
+    assert.ok(watermarkMatch[0].includes('decoding="async"'), '#canvasWatermark should set decoding="async"');
+
     assert.ok(html.includes("viewport-fit=cover"), "Should enable viewport-fit=cover for safe-area insets");
     assert.ok(html.includes('name="description"'), "Should include meta description");
     assert.ok(html.includes('name="apple-mobile-web-app-status-bar-style"'), "Should include iOS status bar style");
@@ -111,6 +135,7 @@ test("sw.js precaches core assets, separates font/date caches, and supports cont
         "/tailwind.css",
         "/styles.css",
         "/theme.js",
+        "/khgt-calendar.js",
         "/app.js",
         "/vendor/html-to-image.min.js",
         "/back.png",
@@ -159,6 +184,10 @@ test("app.js wires offline sync, date prefetch, SW update flow, iOS guide, and h
         "isStandalonePwa",
         "keepalive: true",
         "/api/dates/range",
+        "KHGTCalendar",
+        "ensureHtmlToImageLoaded",
+        "registerServiceWorker",
+        "hadSwController",
     ]) {
         assert.ok(appJs.includes(token), `app.js missing PWA feature token: ${token}`);
     }
@@ -181,10 +210,15 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
     }
 
     const sw = fs.readFileSync(path.join(PUBLIC_DIR, "sw.js"), "utf8");
-    assert.ok(sw.includes('"khgt-shell-v5"'), "sw.js should bump shell cache to v5");
+    assert.ok(sw.includes('"khgt-shell-v6"'), "sw.js should bump shell cache to v6");
     assert.ok(sw.includes("isImmutableShellAsset"), "sw.js should serve immutable assets cache-first");
     assert.ok(sw.includes("res && res.ok"), "sw.js should only accept ok network responses before caching/returning");
     assert.ok(sw.includes('cache: "reload"'), "sw.js install precache should bypass stale HTTP cache");
+    assert.ok(sw.includes("handleStaleWhileRevalidate"), "sw.js should implement handleStaleWhileRevalidate");
+    assert.ok(
+        /handleStaleWhileRevalidate\([^;]*SHELL_CACHE/.test(sw),
+        "sw.js should use handleStaleWhileRevalidate for navigation and App Shell assets"
+    );
 
     const css = fs.readFileSync(path.join(PUBLIC_DIR, "styles.css"), "utf8");
     for (const rule of [
@@ -213,6 +247,7 @@ test("tablet & elderly audit fixes are wired in HTML, SW, CSS, and app.js", () =
         "insertPlainTextAtCursor",
         "applyFieldFontSize",
         "debounceWatermark",
+        "deferWatermark",
         "trackInstallingWorker",
         "inspectSwRegistration",
         "checkForSwUpdate",
